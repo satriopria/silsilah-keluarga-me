@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Generate PWA Icons</title>
+</head>
+<body>
+  <canvas id="canvas192" width="192" height="192" style="display:none"></canvas>
+  <canvas id="canvas512" width="512" height="512" style="display:none"></canvas>
+  <script>
+    function drawIcon(canvas, size) {
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#2563eb');
+      gradient.addColorStop(1, '#7c3aed');
+
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(size/2, size/2, size/2 - 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tree icon
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      const trunkW = size * 0.12;
+      const trunkH = size * 0.25;
+      ctx.fillRect(size/2 - trunkW/2, size/2 + size*0.1, trunkW, trunkH);
+
+      // Leaves
+      ctx.beginPath();
+      ctx.arc(size/2, size/2 - size*0.05, size*0.28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Person icon
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(size/2, size/2 - size*0.05, size*0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Two small persons
+      ctx.beginPath();
+      ctx.arc(size/2 - size*0.18, size/2 + size*0.15, size*0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(size/2 + size*0.18, size/2 + size*0.15, size*0.06, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const canvas192 = document.getElementById('canvas192');
+    const canvas512 = document.getElementById('canvas512');
+
+    drawIcon(canvas192, 192);
+    drawIcon(canvas512, 512);
+
+    // Download links
+    const link192 = document.createElement('a');
+    link192.download = 'pwa-192x192.png';
+    link192.href = canvas192.toDataURL('image/png');
+    link192.textContent = 'Download 192x192';
+    link192.style.display = 'block';
+    link192.style.margin = '10px';
+    document.body.appendChild(link192);
+
+    const link512 = document.createElement('a');
+    link512.download = 'pwa-512x512.png';
+    link512.href = canvas512.toDataURL('image/png');
+    link512.textContent = 'Download 512x512';
+    link512.style.display = 'block';
+    link512.style.margin = '10px';
+    document.body.appendChild(link512);
+
+    // Auto save to public folder (requires manual save in browser)
+    console.log('Right-click links to save as pwa-192x192.png and pwa-512x512.png in public/ folder');
+  </script>
+</body>
+</html>

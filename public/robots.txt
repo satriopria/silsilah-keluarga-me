@@ -1,0 +1,3 @@
+# Silsilah Keluarga - Private PWA
+User-agent: *
+Disallow: /
