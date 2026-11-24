@@ -113,8 +113,8 @@ const config = {
 ## Build APK Android
 
 ### Prasyarat
-- Node.js 18+
-- Java 17 (JDK)
+- Node.js 24+
+- Java 21 (JDK)
 - Android Studio + SDK (API 34)
 - `ANDROID_HOME` di-set ke SDK path
 
