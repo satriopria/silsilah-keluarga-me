@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useFamilyStore } from './store/useFamilyStore';
 import { initDatabase } from './db/database';
@@ -21,7 +21,9 @@ function App() {
     loadStats,
     setCurrentPerson,
     setViewMode,
-    clearError
+    setTheme,
+    clearError,
+    theme
   } = useFamilyStore();
 
   const [showPersonDetail, setShowPersonDetail] = useState(false);
@@ -30,14 +32,42 @@ function App() {
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
   useEffect(() => {
     const init = async () => {
-      await initDatabase();
-      await loadAll();
-      await loadStats();
+      try {
+        await initDatabase();
+        await loadAll();
+        await loadStats();
+      } catch (err) {
+        console.error('Database initialization failed:', err);
+      }
     };
     init();
   }, [loadAll, loadStats]);
+
+  useEffect(() => {
+    if (!showSettings) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setShowSettings(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowSettings(false);
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [showSettings]);
 
   const handlePersonSelect = useCallback((person: Person | string) => {
     const personId = typeof person === 'string' ? person : person.id;
@@ -108,15 +138,17 @@ function App() {
             >📋</button>
           </div>
           <button className="btn btn-primary" onClick={handleAddPerson}>➕ Tambah</button>
-          <div className="dropdown">
-            <button className="btn btn-secondary" onClick={() => setShowSettings(!showSettings)}>⚙️</button>
+          <div className="dropdown" ref={dropdownRef}>
+            <button className="btn btn-secondary" aria-label="Pengaturan" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>⚙️</button>
             {showSettings && (
               <div className="dropdown-menu">
                 <button onClick={() => { setShowExportDialog(true); setShowSettings(false); }}>📤 Export Backup (JSON)</button>
                 <button onClick={() => { setShowImportDialog(true); setShowSettings(false); }}>📥 Import Backup</button>
                 <hr />
                 <button onClick={() => { setShowAddForm(true); setShowSettings(false); }}>➕ Tambah Anggota</button>
-                <button className="danger" onClick={() => { if(confirm('Hapus SEMUA data?')) { localStorage.clear(); location.reload(); } }}>🗑️ Reset Semua Data</button>
+                <button onClick={() => { setTheme(theme === 'light' ? 'dark' : 'light'); setShowSettings(false); }}>{theme === 'light' ? '🌙 Mode Gelap' : '☀️ Mode Terang'}</button>
+                <hr />
+                <button onClick={() => { if(confirm('Hapus SEMUA data?')) { localStorage.clear(); location.reload(); } }}>🗑️ Reset Semua Data</button>
               </div>
             )}
           </div>
@@ -131,12 +163,13 @@ function App() {
 
       <main className="app-main">
         {viewMode === 'list' ? (
-          <PersonListView persons={persons} onSelect={handlePersonSelect} />
+          <PersonListView persons={persons} onSelect={handlePersonSelect} onAdd={handleAddPerson} />
         ) : (
           <ChartView
             rootPersonId={rootPerson?.id || ''}
             viewMode={viewMode}
             onPersonClick={(person: Person) => handlePersonSelect(person.id)}
+            onAdd={handleAddPerson}
           />
         )}
       </main>
@@ -175,7 +208,7 @@ function App() {
   );
 }
 
-function PersonListView({ persons, onSelect }: { persons: Person[]; onSelect: (person: Person | string) => void }) {
+function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
   const genderIcon = (gender: string) => gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
 
   if (persons.length === 0) {
@@ -184,7 +217,7 @@ function PersonListView({ persons, onSelect }: { persons: Person[]; onSelect: (p
         <div className="empty-icon">🌱</div>
         <h2>Belum ada data keluarga</h2>
         <p>Mulai dengan menambah anggota keluarga pertama (biasanya leluhur tertua)</p>
-        <button className="btn btn-primary" onClick={() => onSelect('new')}>➕ Tambah Anggota Pertama</button>
+        <button className="btn btn-primary" onClick={onAdd}>➕ Tambah Anggota Pertama</button>
       </div>
     );
   }
@@ -214,13 +247,14 @@ function PersonListView({ persons, onSelect }: { persons: Person[]; onSelect: (p
   );
 }
 
-function ChartView({ rootPersonId, viewMode, onPersonClick }: { rootPersonId: string; viewMode: 'tree' | 'fan'; onPersonClick: (person: Person) => void }) {
+function ChartView({ rootPersonId, viewMode, onPersonClick, onAdd }: { rootPersonId: string; viewMode: 'tree' | 'fan'; onPersonClick: (person: Person) => void; onAdd: () => void }) {
   if (!rootPersonId) {
     return (
       <div className="empty-state">
         <div className="empty-icon">🌳</div>
         <h2>Belum ada data untuk divisualisasikan</h2>
         <p>Tambah anggota keluarga pertama untuk memulai pohon silsilah</p>
+        <button className="btn btn-primary" onClick={onAdd}>➕ Tambah Anggota Pertama</button>
       </div>
     );
   }

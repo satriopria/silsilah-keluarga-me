@@ -9,6 +9,7 @@ interface FamilyState {
   searchQuery: string;
   searchResults: Person[];
   viewMode: 'tree' | 'list' | 'fan';
+  theme: 'light' | 'dark';
   generationStats: { generation: number; count: number }[];
   isLoading: boolean;
   error: string | null;
@@ -21,6 +22,7 @@ interface FamilyState {
   search: (query: string) => Promise<void>;
   setCurrentPerson: (id: string | null) => void;
   setViewMode: (mode: 'tree' | 'list' | 'fan') => void;
+  setTheme: (theme: 'light' | 'dark') => void;
   loadStats: () => Promise<void>;
   getSpouses: (id: string) => Promise<Person[]>;
   getChildren: (id: string) => Promise<Person[]>;
@@ -37,6 +39,7 @@ export const useFamilyStore = create<FamilyState>()(
       searchQuery: '',
       searchResults: [],
       viewMode: 'tree',
+      theme: 'light',
       generationStats: [],
       isLoading: false,
       error: null,
@@ -120,6 +123,7 @@ export const useFamilyStore = create<FamilyState>()(
       setCurrentPerson: (id) => set({ currentPersonId: id }),
 
       setViewMode: (mode) => set({ viewMode: mode }),
+      setTheme: (theme) => set({ theme }),
 
       loadStats: async () => {
         try {
@@ -172,7 +176,8 @@ export const useFamilyStore = create<FamilyState>()(
       name: 'family-store',
       partialize: (state) => ({
         currentPersonId: state.currentPersonId,
-        viewMode: state.viewMode
+        viewMode: state.viewMode,
+        theme: state.theme
       })
     }
   )

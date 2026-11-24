@@ -14,14 +14,14 @@ interface FamilyChartProps {
 interface SimpleNode {
   id: string;
   name: string;
-  gender: 'male' | 'female' | 'other';
+  gender: 'male' | 'female';
   birthDate?: string;
   deathDate?: string;
   image?: string;
   meta?: Record<string, unknown>;
-  partners: Array<{ id: string; name: string; gender: 'male' | 'female' | 'other'; birthDate?: string; deathDate?: string; image?: string }>;
+  partners: Array<{ id: string; name: string; gender: 'male' | 'female'; birthDate?: string; deathDate?: string; image?: string }>;
   children: SimpleNode[];
-  parents: Array<{ id: string; name: string; gender: 'male' | 'female' | 'other'; birthDate?: string; deathDate?: string; image?: string }>;
+  parents: Array<{ id: string; name: string; gender: 'male' | 'female'; birthDate?: string; deathDate?: string; image?: string }>;
 }
 
 export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className = '' }: FamilyChartProps) {

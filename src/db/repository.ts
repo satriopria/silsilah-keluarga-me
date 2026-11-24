@@ -22,8 +22,8 @@ export async function createPerson(data: Omit<Person, 'id' | 'createdAt' | 'upda
   const timestamp = now();
 
   await db.run(
-    `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, bio, photo_path, father_id, mother_id, spouse_ids, child_ids, generation, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, is_alive, bio, photo_path, father_id, mother_id, spouse_ids, child_ids, generation, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       data.name,
@@ -32,6 +32,7 @@ export async function createPerson(data: Omit<Person, 'id' | 'createdAt' | 'upda
       data.deathDate || null,
       data.birthPlace || null,
       data.deathPlace || null,
+      data.isAlive ? 1 : 0,
       data.bio || null,
       data.photoPath || null,
       data.fatherId || null,
@@ -58,7 +59,7 @@ export async function updatePerson(id: string, data: Partial<Person>): Promise<P
 
   await db.run(
     `UPDATE persons SET
-      name = ?, gender = ?, birth_date = ?, death_date = ?, birth_place = ?, death_place = ?,
+      name = ?, gender = ?, birth_date = ?, death_date = ?, birth_place = ?, death_place = ?, is_alive = ?,
       bio = ?, photo_path = ?, father_id = ?, mother_id = ?, spouse_ids = ?, child_ids = ?,
       generation = ?, updated_at = ?
      WHERE id = ?`,
@@ -69,6 +70,7 @@ export async function updatePerson(id: string, data: Partial<Person>): Promise<P
       updated.deathDate || null,
       updated.birthPlace || null,
       updated.deathPlace || null,
+      updated.isAlive ? 1 : 0,
       updated.bio || null,
       updated.photoPath || null,
       updated.fatherId || null,
