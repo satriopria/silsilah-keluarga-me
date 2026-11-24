@@ -214,6 +214,17 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
               </div>
             </div>
 
+            <div className="form-group">
+              <label htmlFor="birthPlace">Tempat Lahir</label>
+              <input
+                id="birthPlace"
+                type="text"
+                value={formData.birthPlace}
+                onChange={e => setFormData(prev => ({ ...prev, birthPlace: e.target.value }))}
+                placeholder="Kota/Desa, Provinsi"
+              />
+            </div>
+
             {!formData.isAlive && <>
             <div className="form-group">
               <label htmlFor="deathDate">Tanggal Wafat</label>
@@ -226,17 +237,6 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
                 className={errors.deathDate ? 'error' : ''}
               />
               {errors.deathDate && <span className="error-text">{errors.deathDate}</span>}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="birthPlace">Tempat Lahir</label>
-              <input
-                id="birthPlace"
-                type="text"
-                value={formData.birthPlace}
-                onChange={e => setFormData(prev => ({ ...prev, birthPlace: e.target.value }))}
-                placeholder="Kota/Desa, Provinsi"
-              />
             </div>
 
             <div className="form-group">

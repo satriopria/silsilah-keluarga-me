@@ -26,13 +26,20 @@ function App() {
     theme
   } = useFamilyStore();
 
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => {
+        clearError();
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [error, clearError]);
+
   const [showPersonDetail, setShowPersonDetail] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -51,23 +58,7 @@ function App() {
     init();
   }, [loadAll, loadStats]);
 
-  useEffect(() => {
-    if (!showSettings) return;
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setShowSettings(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowSettings(false);
-    };
-    document.addEventListener('mousedown', closeOnOutsideClick);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('mousedown', closeOnOutsideClick);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [showSettings]);
+
 
   const handlePersonSelect = useCallback((person: Person | string) => {
     const personId = typeof person === 'string' ? person : person.id;
@@ -138,20 +129,26 @@ function App() {
             >📋</button>
           </div>
           <button className="btn btn-primary" onClick={handleAddPerson}>➕ Tambah</button>
-          <div className="dropdown" ref={dropdownRef}>
-            <button className="btn btn-secondary" aria-label="Pengaturan" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>⚙️</button>
-            {showSettings && (
-              <div className="dropdown-menu">
-                <button onClick={() => { setShowExportDialog(true); setShowSettings(false); }}>📤 Export Backup (JSON)</button>
-                <button onClick={() => { setShowImportDialog(true); setShowSettings(false); }}>📥 Import Backup</button>
-                <hr />
-                <button onClick={() => { setShowAddForm(true); setShowSettings(false); }}>➕ Tambah Anggota</button>
-                <button onClick={() => { setTheme(theme === 'light' ? 'dark' : 'light'); setShowSettings(false); }}>{theme === 'light' ? '🌙 Mode Gelap' : '☀️ Mode Terang'}</button>
-                <hr />
-                <button onClick={() => { if(confirm('Hapus SEMUA data?')) { localStorage.clear(); location.reload(); } }}>🗑️ Reset Semua Data</button>
+          <button className="btn btn-secondary" aria-label="Pengaturan" onClick={() => setShowSettings(true)}>⚙️</button>
+          {showSettings && (
+            <div className="modal-overlay" onClick={() => setShowSettings(false)}>
+              <div className="modal" onClick={e => e.stopPropagation()}>
+                <div className="modal-header">
+                  <h2>Pengaturan</h2>
+                  <button className="modal-close" onClick={() => setShowSettings(false)}>✕</button>
+                </div>
+                <div className="modal-body" style={{ padding: 0 }}>
+                    <button style={{width: '100%', padding: '16px', textAlign: 'left', display: 'block'}} onClick={() => { setShowExportDialog(true); setShowSettings(false); }}>📤 Export Backup (JSON)</button>
+                    <button style={{width: '100%', padding: '16px', textAlign: 'left', display: 'block'}} onClick={() => { setShowImportDialog(true); setShowSettings(false); }}>📥 Import Backup</button>
+                    <hr />
+                    <button style={{width: '100%', padding: '16px', textAlign: 'left', display: 'block'}} onClick={() => { setShowAddForm(true); setShowSettings(false); }}>➕ Tambah Anggota</button>
+                    <button style={{width: '100%', padding: '16px', textAlign: 'left', display: 'block'}} onClick={() => { setTheme(theme === 'light' ? 'dark' : 'light'); setShowSettings(false); }}>{theme === 'light' ? '🌙 Mode Gelap' : '☀️ Mode Terang'}</button>
+                    <hr />
+                    <button style={{width: '100%', padding: '16px', textAlign: 'left', display: 'block'}} onClick={() => { if(confirm('Hapus SEMUA data?')) { localStorage.clear(); location.reload(); } }}>🗑️ Reset Semua Data</button>
+                </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </header>
 

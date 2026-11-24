@@ -22,8 +22,8 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
   --transition: 150ms ease;
-  --header-height: 64px;
-  --footer-height: 56px;
+  --header-height: 80px;
+  --footer-height: 72px;
 }
 
 * {
@@ -85,7 +85,7 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 16px;
+  padding: 8px 24px;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   flex-wrap: wrap;
@@ -263,8 +263,8 @@ a:hover {
 .app-main {
   flex: 1;
   overflow: auto;
-  padding: 16px;
-  padding-bottom: calc(var(--footer-height) + 16px);
+  padding: 24px 16px;
+  padding-bottom: calc(var(--footer-height) + 24px);
 }
 
 .chart-container {
@@ -1001,7 +1001,7 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 16px;
+  padding: 8px 24px;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   flex-wrap: wrap;

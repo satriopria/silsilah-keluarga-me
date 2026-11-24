@@ -23,7 +23,7 @@ export async function createPerson(data: Omit<Person, 'id' | 'createdAt' | 'upda
 
   await db.run(
     `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, is_alive, bio, photo_path, father_id, mother_id, spouse_ids, child_ids, generation, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       data.name,
