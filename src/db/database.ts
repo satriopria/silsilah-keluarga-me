@@ -5,6 +5,7 @@ const DB_NAME = 'family_tree.db';
 const DB_VERSION = 1;
 
 let db: SQLiteDBConnection | null = null;
+let initPromise: Promise<SQLiteDBConnection> | null = null;
 
 export interface Person {
   id: string;
@@ -100,36 +101,50 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_media_person ON media_files(person_id);
 `;
 
-export async function initDatabase(): Promise<SQLiteDBConnection> {
-  if (db) return db;
+export function initDatabase(): Promise<SQLiteDBConnection> {
+  if (db) return Promise.resolve(db);
+  if (initPromise) return initPromise;
 
-  const sqlite = CapacitorSQLite;
+  initPromise = (async () => {
+    const sqlite = CapacitorSQLite;
 
-  if (Capacitor.getPlatform() === 'web') {
-    await sqlite.initWebStore();
-  }
+    if (Capacitor.getPlatform() === 'web') {
+      await sqlite.initWebStore();
+    }
 
-  // createConnection returns void, then we retrieve the connection
-  await sqlite.createConnection({
-    database: DB_NAME,
-    encrypted: false,
-    mode: 'no-encryption',
-    version: DB_VERSION,
-    readonly: false
-  });
+    try {
+      // createConnection returns void, then we retrieve the connection
+      await sqlite.createConnection({
+        database: DB_NAME,
+        encrypted: false,
+        mode: 'no-encryption',
+        version: DB_VERSION,
+        readonly: false
+      });
+    } catch (err) {
+      // Connection may already exist from a concurrent init; ignore and retrieve.
+      if (String(err).includes('already exist')) {
+        console.warn('SQLite connection already exists, reusing existing connection');
+      } else {
+        throw err;
+      }
+    }
 
-  // Retrieve the connection
-  // @ts-ignore - retrieveConnection is available at runtime but not in plugin types
-  db = await sqlite.retrieveConnection(DB_NAME, false);
+    // Retrieve the connection
+    // @ts-ignore - retrieveConnection is available at runtime but not in plugin types
+    db = await sqlite.retrieveConnection(DB_NAME, false);
 
-  if (!db) {
-    throw new Error('Failed to create database connection');
-  }
+    if (!db) {
+      throw new Error('Failed to create database connection');
+    }
 
-  await db.open();
-  await db.execute(SCHEMA);
+    await db.open();
+    await db.execute(SCHEMA);
 
-  return db;
+    return db;
+  })();
+
+  return initPromise;
 }
 
 export function getDb(): SQLiteDBConnection | null {
