@@ -1,4 +1,4 @@
-import { CapacitorSQLite, SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { CapacitorSQLite, SQLiteDBConnection, SQLiteConnection } from '@capacitor-community/sqlite';
 import { Capacitor } from '@capacitor/core';
 
 const DB_NAME = 'family_tree.db';
@@ -10,11 +10,12 @@ let initPromise: Promise<SQLiteDBConnection> | null = null;
 export interface Person {
   id: string;
   name: string;
-  gender: 'male' | 'female' | 'other';
+  gender: 'male' | 'female';
   birthDate?: string;
   deathDate?: string;
   birthPlace?: string;
   deathPlace?: string;
+  isAlive: boolean;
   bio?: string;
   photoPath?: string;
   fatherId?: string;
@@ -50,11 +51,12 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS persons (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    gender TEXT NOT NULL CHECK (gender IN ('male', 'female', 'other')),
+    gender TEXT NOT NULL CHECK (gender IN ('male', 'female')),
     birth_date TEXT,
     death_date TEXT,
     birth_place TEXT,
     death_place TEXT,
+    is_alive INTEGER NOT NULL DEFAULT 1,
     bio TEXT,
     photo_path TEXT,
     father_id TEXT,
@@ -105,43 +107,47 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
   if (db) return Promise.resolve(db);
   if (initPromise) return initPromise;
 
-  initPromise = (async () => {
-    const sqlite = CapacitorSQLite;
+  initPromise = (async (): Promise<SQLiteDBConnection> => {
+    const sqliteConnection = new SQLiteConnection(CapacitorSQLite);
 
     if (Capacitor.getPlatform() === 'web') {
-      await sqlite.initWebStore();
+      await sqliteConnection.initWebStore();
     }
 
+    let connection: SQLiteDBConnection;
     try {
-      // createConnection returns void, then we retrieve the connection
-      await sqlite.createConnection({
-        database: DB_NAME,
-        encrypted: false,
-        mode: 'no-encryption',
-        version: DB_VERSION,
-        readonly: false
-      });
-    } catch (err) {
-      // Connection may already exist from a concurrent init; ignore and retrieve.
-      if (String(err).includes('already exist')) {
-        console.warn('SQLite connection already exists, reusing existing connection');
+      const isConn = await sqliteConnection.isConnection(DB_NAME, false);
+      if (isConn.result) {
+        connection = await sqliteConnection.retrieveConnection(DB_NAME, false);
       } else {
-        throw err;
+        connection = await sqliteConnection.createConnection(
+          DB_NAME,
+          false,
+          'no-encryption',
+          DB_VERSION,
+          false
+        );
       }
+    } catch {
+      connection = await sqliteConnection.createConnection(
+        DB_NAME,
+        false,
+        'no-encryption',
+        DB_VERSION,
+        false
+      );
     }
 
-    // Retrieve the connection
-    // @ts-ignore - retrieveConnection is available at runtime but not in plugin types
-    db = await sqlite.retrieveConnection(DB_NAME, false);
-
-    if (!db) {
-      throw new Error('Failed to create database connection');
+    await connection.open();
+    try {
+      await connection.execute("ALTER TABLE persons ADD COLUMN is_alive INTEGER NOT NULL DEFAULT 1");
+    } catch {
+      // Column already exists
     }
+    await connection.execute(SCHEMA);
 
-    await db.open();
-    await db.execute(SCHEMA);
-
-    return db;
+    db = connection;
+    return connection;
   })();
 
   return initPromise;
@@ -167,6 +173,7 @@ export function mapPersonRow(row: any): Person {
     deathDate: row.death_date,
     birthPlace: row.birth_place,
     deathPlace: row.death_place,
+    isAlive: row.is_alive !== 0,
     bio: row.bio,
     photoPath: row.photo_path,
     fatherId: row.father_id,

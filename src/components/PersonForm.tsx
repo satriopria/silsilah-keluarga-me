@@ -3,7 +3,7 @@ import { useFamilyStore } from '../store/useFamilyStore';
 import { pickImage, validateImageFile, savePhoto } from '../utils/fileStorage';
 import type { Person } from '../db/database';
 
-type Gender = 'male' | 'female' | 'other';
+type Gender = 'male' | 'female';
 
 interface FormData {
   name: string;
@@ -12,6 +12,7 @@ interface FormData {
   deathDate: string;
   birthPlace: string;
   deathPlace: string;
+  isAlive: boolean;
   bio: string;
   photoPath: string;
   fatherId: string;
@@ -38,6 +39,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
     deathDate: '',
     birthPlace: '',
     deathPlace: '',
+    isAlive: true,
     bio: '',
     photoPath: '',
     fatherId: '',
@@ -61,6 +63,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
         deathDate: person.deathDate || '',
         birthPlace: person.birthPlace || '',
         deathPlace: person.deathPlace || '',
+        isAlive: person.isAlive,
         bio: person.bio || '',
         photoPath: person.photoPath || '',
         fatherId: person.fatherId || '',
@@ -150,8 +153,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
 
   const genderOptions: Array<{ value: Gender; label: string; icon: string }> = [
     { value: 'male', label: 'Laki-laki', icon: '♂' },
-    { value: 'female', label: 'Perempuan', icon: '♀' },
-    { value: 'other', label: 'Lainnya', icon: '⚧' }
+    { value: 'female', label: 'Perempuan', icon: '♀' }
   ];
 
   return (
@@ -204,6 +206,15 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
               />
             </div>
 
+            <div className="form-group form-group-full">
+              <label>Status Kehidupan</label>
+              <div className="segmented-control">
+                <button type="button" className={formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: true }))}>Masih hidup</button>
+                <button type="button" className={!formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: false }))}>Sudah meninggal</button>
+              </div>
+            </div>
+
+            {!formData.isAlive && <>
             <div className="form-group">
               <label htmlFor="deathDate">Tanggal Wafat</label>
               <input
@@ -238,6 +249,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
                 placeholder="Kota/Desa, Provinsi"
               />
             </div>
+            </>}
           </div>
 
           <div className="form-group">
@@ -268,8 +280,8 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
             </div>
           </div>
 
-          <fieldset className="form-group">
-            <legend>Hubungan Keluarga</legend>
+          <section className="family-relations-section" aria-labelledby="family-relations-title">
+            <h3 id="family-relations-title">Hubungan Keluarga</h3>
             <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="fatherId">Ayah</label>
@@ -301,41 +313,31 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
 
               <div className="form-group">
                 <label>Pasangan</label>
-                <select
-                  multiple
-                  value={formData.spouseIds}
-                  onChange={e => {
-                    const selected = Array.from(e.target.selectedOptions).map(o => o.value);
-                    setFormData(prev => ({ ...prev, spouseIds: selected }));
-                  }}
-                  size={4}
-                >
+                <div className="relation-picker">
                   {persons.filter(p => p.id !== person?.id).map(p => (
-                    <option key={p.id} value={p.id}>{p.name} ({p.gender === 'male' ? '♂' : '♀'})</option>
+                    <label key={p.id} className="relation-option">
+                      <input type="checkbox" checked={formData.spouseIds.includes(p.id)} onChange={e => setFormData(prev => ({ ...prev, spouseIds: e.target.checked ? [...prev.spouseIds, p.id] : prev.spouseIds.filter(id => id !== p.id) }))} />
+                      <span>{p.name}</span>
+                    </label>
                   ))}
-                </select>
-                <small>Tahan Ctrl/Cmd untuk pilih multiple</small>
+                  {!persons.some(p => p.id !== person?.id) && <small>Belum ada anggota lain</small>}
+                </div>
               </div>
 
               <div className="form-group">
                 <label>Anak</label>
-                <select
-                  multiple
-                  value={formData.childIds}
-                  onChange={e => {
-                    const selected = Array.from(e.target.selectedOptions).map(o => o.value);
-                    setFormData(prev => ({ ...prev, childIds: selected }));
-                  }}
-                  size={4}
-                >
+                <div className="relation-picker">
                   {persons.filter(p => p.id !== person?.id).map(p => (
-                    <option key={p.id} value={p.id}>{p.name} ({p.gender === 'male' ? '♂' : '♀'})</option>
+                    <label key={p.id} className="relation-option">
+                      <input type="checkbox" checked={formData.childIds.includes(p.id)} onChange={e => setFormData(prev => ({ ...prev, childIds: e.target.checked ? [...prev.childIds, p.id] : prev.childIds.filter(id => id !== p.id) }))} />
+                      <span>{p.name}</span>
+                    </label>
                   ))}
-                </select>
-                <small>Tahan Ctrl/Cmd untuk pilih multiple</small>
+                  {!persons.some(p => p.id !== person?.id) && <small>Belum ada anggota lain</small>}
+                </div>
               </div>
             </div>
-          </fieldset>
+          </section>
 
           {errors.submit && <div className="error-banner">{errors.submit}</div>}
 
