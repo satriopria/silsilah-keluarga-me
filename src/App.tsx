@@ -123,10 +123,10 @@ function App() {
               title="Daftar"
             >📋</button>
             <button
-              className={viewMode === 'descendant' ? 'active' : ''}
-              onClick={() => setViewMode('descendant')}
-              title="Daftar berdasarkan keturunan"
-            >👨‍👩‍👧</button>
+              className={viewMode === 'relation' ? 'active' : ''}
+              onClick={() => setViewMode('relation')}
+              title="Daftar Relasi"
+            >🔗</button>
           </div>
           <button className="btn btn-primary btn-add-sm" onClick={handleAddPerson}>➕ Tambah</button>
           <button className="btn btn-secondary" aria-label="Pengaturan" onClick={() => setShowSettings(true)}>⚙️</button>
@@ -159,14 +159,21 @@ function App() {
       )}
 
       <main className="app-main">
-        {viewMode === 'list' || viewMode === 'descendant' ? (
+        {viewMode === 'list' && (
           <PersonListView 
             persons={persons} 
             onSelect={handlePersonSelect} 
             onAdd={handleAddPerson} 
-            sortByGeneration={viewMode === 'descendant'} 
           />
-        ) : (
+        )}
+        {viewMode === 'relation' && (
+          <RelationListView 
+            persons={persons} 
+            onSelect={handlePersonSelect} 
+            onAdd={handleAddPerson} 
+          />
+        )}
+        {viewMode === 'tree' && (
           <ChartView
             rootPersonId={rootPerson?.id || ''}
             viewMode={viewMode}
@@ -210,7 +217,7 @@ function App() {
   );
 }
 
-function PersonListView({ persons, onSelect, onAdd, sortByGeneration = false }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void; sortByGeneration?: boolean }) {
+function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
   const genderIcon = (gender: string) => gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
 
   if (persons.length === 0) {
@@ -224,22 +231,46 @@ function PersonListView({ persons, onSelect, onAdd, sortByGeneration = false }: 
     );
   }
 
-  const sortedPersons = sortByGeneration
-    ? [...persons].sort((a, b) => a.generation - b.generation)
-    : persons;
-
   return (
     <div className="person-list">
+      {persons.map(person => (
+        <button key={person.id} className="person-card" onClick={() => onSelect(person.id)}>
+          <div className="card-avatar">{genderIcon(person.gender)}</div>
+          <div className="card-info">
+            <div className="card-name">{person.name}</div>
+            <div className="card-meta">
+              {person.birthDate && `Lahir: ${person.birthDate.split('-')[0]}`}
+              {person.birthPlace && ` • ${person.birthPlace}`}
+            </div>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function RelationListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
+  const genderIcon = (gender: string) => gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
+
+  if (persons.length === 0) {
+    return (
+      <div className="empty-state">
+        <div className="empty-icon">🌱</div>
+        <h2>Belum ada data relasi</h2>
+        <button className="btn btn-primary" onClick={onAdd}>➕ Tambah Anggota Pertama</button>
+      </div>
+    );
+  }
+
+  const sortedPersons = [...persons].sort((a, b) => a.generation - b.generation);
+
+  return (
+    <div className="person-list relation-list">
       {sortedPersons.map(person => (
         <button key={person.id} className="person-card" onClick={() => onSelect(person.id)}>
           <div className="card-avatar">{genderIcon(person.gender)}</div>
           <div className="card-info">
             <div className="card-name">{person.name} <span className="generation-badge">Gen {person.generation}</span></div>
-            <div className="card-meta">
-              {person.birthDate && `Lahir: ${person.birthDate.split('-')[0]}`}
-              {person.deathDate && ` • Wafat: ${person.deathDate.split('-')[0]}`}
-              {person.birthPlace && ` • ${person.birthPlace}`}
-            </div>
             <div className="card-relations">
               {person.fatherId && <span className="relation-tag">👨 Ayah</span>}
               {person.motherId && <span className="relation-tag">👩 Ibu</span>}

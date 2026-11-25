@@ -90,14 +90,21 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
 
   const calculateGeneration = (): number => {
     let gen = 0;
+    
     if (formData.fatherId) {
       const father = persons.find(p => p.id === formData.fatherId);
-      if (father) gen = Math.max(gen, father.generation + 1);
+      if (father && father.generation >= 0) {
+        gen = Math.max(gen, father.generation + 1);
+      }
     }
+    
     if (formData.motherId) {
       const mother = persons.find(p => p.id === formData.motherId);
-      if (mother) gen = Math.max(gen, mother.generation + 1);
+      if (mother && mother.generation >= 0) {
+        gen = Math.max(gen, mother.generation + 1);
+      }
     }
+    
     return gen;
   };
 
