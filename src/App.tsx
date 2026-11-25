@@ -127,6 +127,11 @@ function App() {
               onClick={() => setViewMode('list')}
               title="Daftar"
             >📋</button>
+            <button
+              className={viewMode === 'descendant' ? 'active' : ''}
+              onClick={() => setViewMode('descendant')}
+              title="Keturunan"
+            >📜</button>
           </div>
           <button className="btn btn-primary btn-add-sm" onClick={handleAddPerson}>➕ Tambah</button>
           <button className="btn btn-secondary" aria-label="Pengaturan" onClick={() => setShowSettings(true)}>⚙️</button>
@@ -159,8 +164,13 @@ function App() {
       )}
 
       <main className="app-main">
-        {viewMode === 'list' ? (
-          <PersonListView persons={persons} onSelect={handlePersonSelect} onAdd={handleAddPerson} />
+        {viewMode === 'list' || viewMode === 'descendant' ? (
+          <PersonListView 
+            persons={persons} 
+            onSelect={handlePersonSelect} 
+            onAdd={handleAddPerson} 
+            sortByGeneration={viewMode === 'descendant'} 
+          />
         ) : (
           <ChartView
             rootPersonId={rootPerson?.id || ''}
@@ -205,7 +215,7 @@ function App() {
   );
 }
 
-function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
+function PersonListView({ persons, onSelect, onAdd, sortByGeneration = false }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void; sortByGeneration?: boolean }) {
   const genderIcon = (gender: string) => gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
 
   if (persons.length === 0) {
@@ -219,9 +229,13 @@ function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSel
     );
   }
 
+  const sortedPersons = sortByGeneration
+    ? [...persons].sort((a, b) => a.generation - b.generation)
+    : persons;
+
   return (
     <div className="person-list">
-      {persons.map(person => (
+      {sortedPersons.map(person => (
         <button key={person.id} className="person-card" onClick={() => onSelect(person.id)}>
           <div className="card-avatar">{genderIcon(person.gender)}</div>
           <div className="card-info">

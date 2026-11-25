@@ -8,7 +8,7 @@ interface FamilyState {
   currentPersonId: string | null;
   searchQuery: string;
   searchResults: Person[];
-  viewMode: 'tree' | 'list' | 'fan';
+  viewMode: 'tree' | 'list' | 'fan' | 'descendant';
   theme: 'light' | 'dark';
   generationStats: { generation: number; count: number }[];
   isLoading: boolean;
@@ -21,7 +21,7 @@ interface FamilyState {
   removePerson: (id: string) => Promise<void>;
   search: (query: string) => Promise<void>;
   setCurrentPerson: (id: string | null) => void;
-  setViewMode: (mode: 'tree' | 'list' | 'fan') => void;
+  setViewMode: (mode: 'tree' | 'list' | 'fan' | 'descendant') => void;
   setTheme: (theme: 'light' | 'dark') => void;
   loadStats: () => Promise<void>;
   getSpouses: (id: string) => Promise<Person[]>;

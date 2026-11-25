@@ -41,8 +41,8 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     if (viewMode === 'fan') {
       chart.setOrientationHorizontal(); // radial mode
     }
-    chart.setCardYSpacing(100); // level separation
-    chart.setCardXSpacing(50);  // node separation
+    chart.setCardYSpacing(120); // level separation
+    chart.setCardXSpacing(60);  // node separation
     chart.setTransitionTime(300);
     chart.setAncestryDepth(10);
     chart.setProgenyDepth(10);
