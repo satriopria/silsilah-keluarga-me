@@ -118,11 +118,6 @@ function App() {
               title="Pohon (Tree)"
             >🌲</button>
             <button
-              className={viewMode === 'fan' ? 'active' : ''}
-              onClick={() => setViewMode('fan')}
-              title="Kipas (Fan/Radial)"
-            >🌻</button>
-            <button
               className={viewMode === 'list' ? 'active' : ''}
               onClick={() => setViewMode('list')}
               title="Daftar"
@@ -130,8 +125,8 @@ function App() {
             <button
               className={viewMode === 'descendant' ? 'active' : ''}
               onClick={() => setViewMode('descendant')}
-              title="Keturunan"
-            >📜</button>
+              title="Daftar berdasarkan keturunan"
+            >👨‍👩‍👧</button>
           </div>
           <button className="btn btn-primary btn-add-sm" onClick={handleAddPerson}>➕ Tambah</button>
           <button className="btn btn-secondary" aria-label="Pengaturan" onClick={() => setShowSettings(true)}>⚙️</button>
