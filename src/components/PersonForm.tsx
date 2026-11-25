@@ -206,14 +206,6 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
               />
             </div>
 
-            <div className="form-group form-group-full">
-              <label>Status Kehidupan</label>
-              <div className="segmented-control">
-                <button type="button" className={formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: true }))}>Masih hidup</button>
-                <button type="button" className={!formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: false }))}>Sudah meninggal</button>
-              </div>
-            </div>
-
             <div className="form-group">
               <label htmlFor="birthPlace">Tempat Lahir</label>
               <input
@@ -223,6 +215,14 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
                 onChange={e => setFormData(prev => ({ ...prev, birthPlace: e.target.value }))}
                 placeholder="Kota/Desa, Provinsi"
               />
+            </div>
+
+            <div className="form-group form-group-full">
+              <label>Status Kehidupan</label>
+              <div className="segmented-control">
+                <button type="button" className={formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: true }))}>Masih hidup</button>
+                <button type="button" className={!formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: false }))}>Sudah meninggal</button>
+              </div>
             </div>
 
             {!formData.isAlive && <>

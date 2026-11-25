@@ -128,7 +128,7 @@ function App() {
               title="Daftar"
             >📋</button>
           </div>
-          <button className="btn btn-primary" onClick={handleAddPerson}>➕ Tambah</button>
+          <button className="btn btn-primary btn-add-sm" onClick={handleAddPerson}>➕ Tambah</button>
           <button className="btn btn-secondary" aria-label="Pengaturan" onClick={() => setShowSettings(true)}>⚙️</button>
           {showSettings && (
             <div className="modal-overlay" onClick={() => setShowSettings(false)}>

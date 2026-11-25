@@ -161,11 +161,29 @@ a:hover {
 }
 
 .btn-primary {
-  background: var(--color-primary);
-  color: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  font-weight: 500;
+  font-size: 0.875rem;
+  transition: all var(--transition);
+  white-space: nowrap;
 }
 
 .btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.btn-add-sm {
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  border-radius: 10px;
+}
+
+.btn-add-sm:hover:not(:disabled) {
   background: var(--color-primary-hover);
 }
 
@@ -1047,19 +1065,17 @@ a:hover {
 
   .header-left h1 {
     font-size: 1.1rem;
-    order: 1;
     width: 100%;
+    margin-bottom: 8px;
   }
 
   .header-center {
-    order: 3;
     width: 100%;
     max-width: none;
     margin: 0;
   }
 
   .header-right {
-    order: 2;
     width: 100%;
     justify-content: flex-end;
     flex-wrap: wrap;
@@ -1072,7 +1088,7 @@ a:hover {
 
   .btn-primary,
   .btn-secondary {
-    padding: 10px 12px;
+    padding: 10px;
     font-size: 0.8rem;
   }
 
@@ -1114,18 +1130,15 @@ a:hover {
   }
 
   .stat-total {
-    order: 1;
     width: 100%;
   }
 
   .stat-generations {
-    order: 2;
     width: 100%;
     justify-content: center;
   }
 
   .stat-platform {
-    order: 3;
   }
 
   .empty-state {
