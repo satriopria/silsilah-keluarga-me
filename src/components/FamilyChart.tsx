@@ -3,6 +3,7 @@ import { createChart, Chart, formatData } from 'family-chart';
 import type { Person } from '../db/database';
 import { getPerson, getSpouses, getChildren, getParents } from '../db/repository';
 import { getPhotoUrl } from '../utils/fileStorage';
+import 'family-chart/styles/family-chart.css';
 
 interface FamilyChartProps {
   rootPersonId: string;
@@ -30,10 +31,13 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
-    // Initialize with empty data first
-    chartRef.current = createChart(containerRef.current, []);
+    // React StrictMode runs setup/cleanup twice in development. Remove any
+    // renderer DOM left by a previous chart instance before creating another.
+    container.replaceChildren();
+    chartRef.current = createChart(container, []);
     const chart = chartRef.current;
 
     // Configure chart
@@ -65,6 +69,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
 
     return () => {
       chartRef.current = null;
+      container.replaceChildren();
       setIsReady(false);
     };
   }, [viewMode, onPersonClick]);
