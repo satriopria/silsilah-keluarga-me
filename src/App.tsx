@@ -122,11 +122,6 @@ function App() {
               onClick={() => setViewMode('list')}
               title="Daftar"
             >📋</button>
-            <button
-              className={viewMode === 'relation' ? 'active' : ''}
-              onClick={() => setViewMode('relation')}
-              title="Daftar Relasi"
-            >🔗</button>
           </div>
           <button className="btn btn-primary btn-add-sm" onClick={handleAddPerson}>➕ Tambah</button>
           <button className="btn btn-secondary" aria-label="Pengaturan" onClick={() => setShowSettings(true)}>⚙️</button>
@@ -161,13 +156,6 @@ function App() {
       <main className="app-main">
         {viewMode === 'list' && (
           <PersonListView 
-            persons={persons} 
-            onSelect={handlePersonSelect} 
-            onAdd={handleAddPerson} 
-          />
-        )}
-        {viewMode === 'relation' && (
-          <RelationListView 
             persons={persons} 
             onSelect={handlePersonSelect} 
             onAdd={handleAddPerson} 
@@ -241,41 +229,6 @@ function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSel
             <div className="card-meta">
               {person.birthDate && `Lahir: ${person.birthDate.split('-')[0]}`}
               {person.birthPlace && ` • ${person.birthPlace}`}
-            </div>
-          </div>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function RelationListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
-  const genderIcon = (gender: string) => gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
-
-  if (persons.length === 0) {
-    return (
-      <div className="empty-state">
-        <div className="empty-icon">🌱</div>
-        <h2>Belum ada data relasi</h2>
-        <button className="btn btn-primary" onClick={onAdd}>➕ Tambah Anggota Pertama</button>
-      </div>
-    );
-  }
-
-  const sortedPersons = [...persons].sort((a, b) => a.generation - b.generation);
-
-  return (
-    <div className="person-list relation-list">
-      {sortedPersons.map(person => (
-        <button key={person.id} className="person-card" onClick={() => onSelect(person.id)}>
-          <div className="card-avatar">{genderIcon(person.gender)}</div>
-          <div className="card-info">
-            <div className="card-name">{person.name} <span className="generation-badge">Gen {person.generation}</span></div>
-            <div className="card-relations">
-              {person.fatherId && <span className="relation-tag">👨 Ayah</span>}
-              {person.motherId && <span className="relation-tag">👩 Ibu</span>}
-              {person.spouseIds.length > 0 && <span className="relation-tag">💑 {person.spouseIds.length} Pasangan</span>}
-              {person.childIds.length > 0 && <span className="relation-tag">👶 {person.childIds.length} Anak</span>}
             </div>
           </div>
         </button>
