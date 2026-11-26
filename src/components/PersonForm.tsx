@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useFamilyStore } from '../store/useFamilyStore';
 import { pickImage, validateImageFile, savePhoto } from '../utils/fileStorage';
+import { getAllPersons } from '../db/repository';
 import type { Person } from '../db/database';
 
 type Gender = 'male' | 'female';
@@ -88,18 +89,19 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
     return Object.keys(newErrors).length === 0;
   };
 
-  const calculateGeneration = (): number => {
+  const calculateGeneration = async (): Promise<number> => {
     let gen = 0;
+    const allPersons = await getAllPersons();
     
     if (formData.fatherId) {
-      const father = persons.find(p => p.id === formData.fatherId);
+      const father = allPersons.find(p => p.id === formData.fatherId);
       if (father && father.generation >= 0) {
         gen = Math.max(gen, father.generation + 1);
       }
     }
     
     if (formData.motherId) {
-      const mother = persons.find(p => p.id === formData.motherId);
+      const mother = allPersons.find(p => p.id === formData.motherId);
       if (mother && mother.generation >= 0) {
         gen = Math.max(gen, mother.generation + 1);
       }
@@ -114,7 +116,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
 
     setIsSubmitting(true);
     try {
-      const generation = calculateGeneration();
+      const generation = await calculateGeneration();
       const data = { ...formData, generation };
 
       if (photoFile) {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createChart, Chart, formatData } from 'family-chart';
 import type { Person } from '../db/database';
-import { getPerson, getSpouses, getChildren, getParents } from '../db/repository';
+import { getAllPersons, getPerson } from '../db/repository';
 import { getPhotoUrl } from '../utils/fileStorage';
 import 'family-chart/styles/family-chart.css';
 
@@ -10,19 +10,6 @@ interface FamilyChartProps {
   viewMode: 'tree' | 'fan';
   onPersonClick: (person: Person) => void;
   className?: string;
-}
-
-interface SimpleNode {
-  id: string;
-  name: string;
-  gender: 'male' | 'female';
-  birthDate?: string;
-  deathDate?: string;
-  image?: string;
-  meta?: Record<string, unknown>;
-  partners: Array<{ id: string; name: string; gender: 'male' | 'female'; birthDate?: string; deathDate?: string; image?: string }>;
-  children: SimpleNode[];
-  parents: Array<{ id: string; name: string; gender: 'male' | 'female'; birthDate?: string; deathDate?: string; image?: string }>;
 }
 
 export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className = '' }: FamilyChartProps) {
@@ -34,28 +21,24 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     const container = containerRef.current;
     if (!container) return;
 
-    // React StrictMode runs setup/cleanup twice in development. Remove any
-    // renderer DOM left by a previous chart instance before creating another.
     container.replaceChildren();
     chartRef.current = createChart(container, []);
     const chart = chartRef.current;
 
-    // Configure chart
     chart.setOrientationVertical();
     if (viewMode === 'fan') {
-      chart.setOrientationHorizontal(); // radial mode
+      chart.setOrientationHorizontal();
     }
-    chart.setCardYSpacing(120); // level separation
-    chart.setCardXSpacing(60);  // node separation
+    chart.setCardYSpacing(120);
+    chart.setCardXSpacing(60);
     chart.setTransitionTime(300);
     chart.setAncestryDepth(10);
     chart.setProgenyDepth(10);
     chart.setShowSiblingsOfMain(true);
     chart.setSingleParentEmptyCard(true, { label: 'Unknown' });
 
-    // Set up person dropdown for click handling
     chart.setPersonDropdown(
-      (d: any) => d.data.name,
+      (d: any) => d.data.data.name,
       {
         onSelect: (personId: string) => {
           getPerson(personId).then(person => {
@@ -74,90 +57,41 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     };
   }, [viewMode, onPersonClick]);
 
-  const buildSimpleTree = async (personId: string, visited = new Set<string>()): Promise<SimpleNode | null> => {
-    if (visited.has(personId)) return null;
-    visited.add(personId);
-
-    const person = await getPerson(personId);
-    if (!person) return null;
-
-    const photoUrl = person.photoPath ? await getPhotoUrl(person.photoPath) : undefined;
-
-    const nodeData: SimpleNode = {
-      id: person.id,
-      name: person.name,
-      gender: person.gender,
-      birthDate: person.birthDate,
-      deathDate: person.deathDate,
-      image: photoUrl,
-      meta: {
-        birthPlace: person.birthPlace,
-        deathPlace: person.deathPlace,
-        bio: person.bio
-      },
-      partners: [],
-      children: [],
-      parents: []
-    };
-
-    const [spouses, children, parents] = await Promise.all([
-      getSpouses(personId),
-      getChildren(personId),
-      getParents(personId)
-    ]);
-
-    for (const spouse of spouses) {
-      nodeData.partners.push({
-        id: spouse.id,
-        name: spouse.name,
-        gender: spouse.gender,
-        birthDate: spouse.birthDate,
-        deathDate: spouse.deathDate,
-        image: spouse.photoPath ? await getPhotoUrl(spouse.photoPath) : undefined
-      });
-    }
-
-    for (const child of children) {
-      const childNode = await buildSimpleTree(child.id, visited);
-      if (childNode) nodeData.children.push(childNode);
-    }
-
-    if (parents.father) {
-      nodeData.parents.push({
-        id: parents.father.id,
-        name: parents.father.name,
-        gender: parents.father.gender,
-        birthDate: parents.father.birthDate,
-        deathDate: parents.father.deathDate,
-        image: parents.father.photoPath ? await getPhotoUrl(parents.father.photoPath) : undefined
-      });
-    }
-    if (parents.mother) {
-      nodeData.parents.push({
-        id: parents.mother.id,
-        name: parents.mother.name,
-        gender: parents.mother.gender,
-        birthDate: parents.mother.birthDate,
-        deathDate: parents.mother.deathDate,
-        image: parents.mother.photoPath ? await getPhotoUrl(parents.mother.photoPath) : undefined
-      });
-    }
-
-    return nodeData;
-  };
-
   const renderChart = async () => {
     if (!chartRef.current || !isReady) return;
 
     try {
-      const rootData = await buildSimpleTree(rootPersonId);
-      if (rootData) {
-        // Convert simple tree to library format using formatData
-        const libraryData = formatData([rootData]);
-        chartRef.current.updateData(libraryData);
-        chartRef.current.updateMainId(rootPersonId);
-        chartRef.current.updateTree({ initial: true, tree_position: 'main_to_middle' });
-      }
+      const persons = await getAllPersons();
+      if (persons.length === 0) return;
+
+      const chartData = await Promise.all(persons.map(async p => {
+        const photoUrl = p.photoPath ? await getPhotoUrl(p.photoPath) : undefined;
+        return {
+          id: p.id,
+          data: {
+            id: p.id,
+            gender: p.gender === 'male' ? 'M' : 'F',
+            name: p.name,
+            birthDate: p.birthDate,
+            deathDate: p.deathDate,
+            avatar: photoUrl,
+            image: photoUrl,
+            bio: p.bio,
+            birthPlace: p.birthPlace,
+            deathPlace: p.deathPlace
+          },
+          rels: {
+            parents: [p.fatherId, p.motherId].filter(Boolean) as string[],
+            spouses: p.spouseIds,
+            children: p.childIds
+          }
+        };
+      }));
+
+      const libraryData = formatData(chartData);
+      chartRef.current.updateData(libraryData);
+      chartRef.current.updateMainId(rootPersonId);
+      chartRef.current.updateTree({ initial: true, tree_position: 'main_to_middle' });
     } catch (error) {
       console.error('Failed to render chart:', error);
     }

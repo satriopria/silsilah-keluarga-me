@@ -97,42 +97,49 @@ export async function deletePerson(id: string): Promise<void> {
 
 async function updateFamilyLinks(
   personId: string,
-  fatherId?: string,
-  motherId?: string,
+  fatherId?: string | null,
+  motherId?: string | null,
   spouseIds: string[] = [],
   childIds: string[] = []
 ): Promise<void> {
-  await initDatabase();
+  const db = await initDatabase();
 
   if (fatherId) {
     const father = await getPerson(fatherId);
     if (father && !father.childIds.includes(personId)) {
-      await updatePerson(fatherId, { childIds: [...father.childIds, personId] });
+      const newChildIds = [...father.childIds, personId];
+      await db.run('UPDATE persons SET child_ids = ?, updated_at = ? WHERE id = ?', [JSON.stringify(newChildIds), now(), fatherId]);
     }
   }
 
   if (motherId) {
     const mother = await getPerson(motherId);
     if (mother && !mother.childIds.includes(personId)) {
-      await updatePerson(motherId, { childIds: [...mother.childIds, personId] });
+      const newChildIds = [...mother.childIds, personId];
+      await db.run('UPDATE persons SET child_ids = ?, updated_at = ? WHERE id = ?', [JSON.stringify(newChildIds), now(), motherId]);
     }
   }
 
   for (const spouseId of spouseIds) {
     const spouse = await getPerson(spouseId);
     if (spouse && !spouse.spouseIds.includes(personId)) {
-      await updatePerson(spouseId, { spouseIds: [...spouse.spouseIds, personId] });
+      const newSpouseIds = [...spouse.spouseIds, personId];
+      await db.run('UPDATE persons SET spouse_ids = ?, updated_at = ? WHERE id = ?', [JSON.stringify(newSpouseIds), now(), spouseId]);
     }
   }
 
   for (const childId of childIds) {
     const child = await getPerson(childId);
     if (child) {
-      const updates: Partial<Person> = {};
-      if (!child.fatherId && personId === child.fatherId) updates.fatherId = personId;
-      if (!child.motherId && personId === child.motherId) updates.motherId = personId;
-      if (Object.keys(updates).length > 0) {
-        await updatePerson(childId, updates);
+      const updates: string[] = [];
+      const params: any[] = [];
+      if (!child.fatherId && personId) {
+        updates.push('father_id = ?');
+        params.push(personId);
+      }
+      if (updates.length > 0) {
+        params.push(now(), childId);
+        await db.run(`UPDATE persons SET ${updates.join(', ')}, updated_at = ? WHERE id = ?`, params);
       }
     }
   }

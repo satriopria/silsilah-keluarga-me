@@ -99,7 +99,7 @@ function App() {
   };
 
   const currentPerson = persons.find(p => p.id === currentPersonId);
-  const rootPerson = persons.find(p => p.generation === 0) || persons[0];
+  const rootPerson = persons.find(p => p.id === currentPersonId) || persons.find(p => p.generation === 0 && !p.fatherId && !p.motherId) || persons[0];
 
   return (
     <div className="app">
