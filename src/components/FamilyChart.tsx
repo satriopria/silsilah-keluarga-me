@@ -82,7 +82,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
           },
           rels: {
             parents: [p.fatherId, p.motherId].filter(Boolean) as string[],
-            spouses: p.spouseIds,
+            spouses: p.spouseId ? [p.spouseId] : [],
             children: p.childIds
           }
         };

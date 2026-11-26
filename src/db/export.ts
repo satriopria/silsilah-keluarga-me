@@ -114,7 +114,7 @@ export async function importFromJson(jsonString: string): Promise<{ success: boo
             person.photoPath || null,
             person.fatherId || null,
             person.motherId || null,
-            JSON.stringify(person.spouseIds),
+            person.spouseId,
             JSON.stringify(person.childIds),
             person.generation,
             person.createdAt,

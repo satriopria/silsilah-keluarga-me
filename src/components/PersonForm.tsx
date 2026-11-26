@@ -8,6 +8,7 @@ type Gender = 'male' | 'female';
 
 interface FormData {
   name: string;
+  nickname: string;
   gender: Gender;
   birthDate: string;
   deathDate: string;
@@ -18,7 +19,7 @@ interface FormData {
   photoPath: string;
   fatherId: string;
   motherId: string;
-  spouseIds: string[];
+  spouseId: string;
   childIds: string[];
   generation: number;
 }
@@ -35,6 +36,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
 
   const [formData, setFormData] = useState<FormData>({
     name: '',
+    nickname: '',
     gender: 'male',
     birthDate: '',
     deathDate: '',
@@ -45,7 +47,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
     photoPath: '',
     fatherId: '',
     motherId: '',
-    spouseIds: [],
+    spouseId: '',
     childIds: [],
     generation: 0
   });
@@ -59,6 +61,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
     if (person) {
       setFormData({
         name: person.name,
+        nickname: person.nickname || '',
         gender: person.gender,
         birthDate: person.birthDate || '',
         deathDate: person.deathDate || '',
@@ -69,7 +72,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
         photoPath: person.photoPath || '',
         fatherId: person.fatherId || '',
         motherId: person.motherId || '',
-        spouseIds: person.spouseIds,
+        spouseId: person.spouseId || '',
         childIds: person.childIds,
         generation: person.generation
       });
@@ -186,6 +189,17 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
                 className={errors.name ? 'error' : ''}
               />
               {errors.name && <span className="error-text">{errors.name}</span>}
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="nickname">Nama Panggilan</label>
+              <input
+                id="nickname"
+                type="text"
+                value={formData.nickname}
+                onChange={e => setFormData(prev => ({ ...prev, nickname: e.target.value }))}
+                placeholder="Panggilan akrab"
+              />
             </div>
 
             <div className="form-group">
@@ -321,16 +335,17 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
               </div>
 
               <div className="form-group">
-                <label>Pasangan</label>
-                <div className="relation-picker">
+                <label htmlFor="spouseId">Pasangan</label>
+                <select
+                  id="spouseId"
+                  value={formData.spouseId}
+                  onChange={e => setFormData(prev => ({ ...prev, spouseId: e.target.value }))}
+                >
+                  <option value="">-- Pilih Pasangan --</option>
                   {persons.filter(p => p.id !== person?.id).map(p => (
-                    <label key={p.id} className="relation-option">
-                      <input type="checkbox" checked={formData.spouseIds.includes(p.id)} onChange={e => setFormData(prev => ({ ...prev, spouseIds: e.target.checked ? [...prev.spouseIds, p.id] : prev.spouseIds.filter(id => id !== p.id) }))} />
-                      <span>{p.name}</span>
-                    </label>
+                    <option key={p.id} value={p.id}>{p.name} {p.birthDate ? `(${p.birthDate.split('-')[0]})` : ''}</option>
                   ))}
-                  {!persons.some(p => p.id !== person?.id) && <small>Belum ada anggota lain</small>}
-                </div>
+                </select>
               </div>
 
               <div className="form-group">

@@ -17,10 +17,11 @@ export interface Person {
   deathPlace?: string;
   isAlive: boolean;
   bio?: string;
+  nickname?: string;
   photoPath?: string;
   fatherId?: string;
   motherId?: string;
-  spouseIds: string[];
+  spouseId?: string;
   childIds: string[];
   generation: number;
   createdAt: string;
@@ -59,9 +60,10 @@ const SCHEMA = `
     is_alive INTEGER NOT NULL DEFAULT 1,
     bio TEXT,
     photo_path TEXT,
+    nickname TEXT,
     father_id TEXT,
     mother_id TEXT,
-    spouse_ids TEXT NOT NULL DEFAULT '[]',
+    spouse_id TEXT,
     child_ids TEXT NOT NULL DEFAULT '[]',
     generation INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -139,11 +141,18 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     }
 
     await connection.open();
+    // Drop old tables to reset data as requested (one-time reset for schema change)
     try {
-      await connection.execute("ALTER TABLE persons ADD COLUMN is_alive INTEGER NOT NULL DEFAULT 1");
-    } catch {
-      // Column already exists
+      // Check if schema needs reset (if spouse_ids exists but spouse_id doesn't)
+      const res = await connection.query("PRAGMA table_info(persons)");
+      const columns = res.values?.map((v: any) => v.name) || [];
+      if (columns.includes('spouse_ids') && !columns.includes('spouse_id')) {
+        await connection.execute("DROP TABLE IF EXISTS persons; DROP TABLE IF EXISTS marriages; DROP TABLE IF EXISTS media_files;");
+      }
+    } catch (e) {
+      console.error("Migration check failed", e);
     }
+    
     await connection.execute(SCHEMA);
 
     db = connection;
@@ -176,9 +185,10 @@ export function mapPersonRow(row: any): Person {
     isAlive: row.is_alive !== 0,
     bio: row.bio,
     photoPath: row.photo_path,
+    nickname: row.nickname,
     fatherId: row.father_id,
     motherId: row.mother_id,
-    spouseIds: JSON.parse(row.spouse_ids || '[]'),
+    spouseId: row.spouse_id,
     childIds: JSON.parse(row.child_ids || '[]'),
     generation: row.generation,
     createdAt: row.created_at,
