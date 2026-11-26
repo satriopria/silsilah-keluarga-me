@@ -47,6 +47,7 @@ export async function createPerson(data: Omit<Person, 'id' | 'createdAt' | 'upda
   );
 
   await updateFamilyLinks(id, data.fatherId, data.motherId, data.spouseId, data.childIds);
+  await recalculateGenerations();
 
   return { ...data, id, createdAt: timestamp, updatedAt: timestamp };
 }
@@ -86,8 +87,9 @@ export async function updatePerson(id: string, data: Partial<Person>): Promise<P
   );
 
   await updateFamilyLinks(id, updated.fatherId, updated.motherId, updated.spouseId, updated.childIds);
+  await recalculateGenerations();
 
-  return updated;
+  return (await getPerson(id)) || updated;
 }
 
 export async function deletePerson(id: string): Promise<void> {
@@ -200,6 +202,39 @@ export async function searchPersons(query: string): Promise<Person[]> {
     [`%${query}%`]
   );
   return result.values?.map(mapPersonRow) || [];
+}
+
+/** Recalculate every person's generation from their parent links.
+ * Root people (without parents) are generation 0; descendants are one level below
+ * their deepest known parent. Repeating until stable also handles edits to links.
+ */
+export async function recalculateGenerations(): Promise<void> {
+  const db = await initDatabase();
+  const persons = await getAllPersons();
+  const byId = new Map(persons.map(person => [person.id, person]));
+  const generations = new Map<string, number>();
+
+  const calculate = (id: string, visiting = new Set<string>()): number => {
+    if (generations.has(id)) return generations.get(id)!;
+    const person = byId.get(id);
+    if (!person || visiting.has(id)) return 0;
+    const nextVisiting = new Set(visiting).add(id);
+    const parentIds = [person.fatherId, person.motherId].filter(Boolean) as string[];
+    const parentGenerations = parentIds
+      .filter(parentId => byId.has(parentId))
+      .map(parentId => calculate(parentId, nextVisiting));
+    const generation = parentGenerations.length ? Math.max(...parentGenerations) + 1 : 0;
+    generations.set(id, generation);
+    return generation;
+  };
+
+  for (const person of persons) calculate(person.id);
+  for (const person of persons) {
+    const generation = generations.get(person.id) ?? 0;
+    if (person.generation !== generation) {
+      await db.run('UPDATE persons SET generation = ?, updated_at = ? WHERE id = ?', [generation, now(), person.id]);
+    }
+  }
 }
 
 export async function getGenerationStats(): Promise<{ generation: number; count: number }[]> {
