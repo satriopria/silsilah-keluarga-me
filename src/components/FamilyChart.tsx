@@ -37,6 +37,8 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     chart.setShowSiblingsOfMain(true);
     chart.setSingleParentEmptyCard(true, { label: 'Unknown' });
 
+    chart.setCardHtml();
+
     chart.setPersonDropdown(
       (d: any) => d.data.data.name,
       {
