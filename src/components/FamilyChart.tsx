@@ -37,7 +37,11 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     chart.setShowSiblingsOfMain(true);
     chart.setSingleParentEmptyCard(true, { label: 'Unknown' });
 
-    chart.setCardHtml();
+    chart.setCardHtml()
+      .setCardDisplay([
+        (d: any) => d.data.data.name || 'Tanpa nama',
+        (d: any) => d.data.data.birthDate ? `Lahir: ${d.data.data.birthDate}` : ''
+      ]);
 
     chart.setPersonDropdown(
       (d: any) => d.data.data.name,
