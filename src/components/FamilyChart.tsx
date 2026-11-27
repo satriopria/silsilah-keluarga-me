@@ -38,13 +38,14 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     chart.setSingleParentEmptyCard(true, { label: 'Unknown' });
 
     chart.setCardHtml()
+      .setCardDim({ w: 220, h: 100, img_w: 60, img_h: 60, img_x: 5, img_y: 5, text_x: 75, text_y: 15 })
       .setCardDisplay([
-        (d: any) => d.data.data.name || 'Tanpa nama',
-        (d: any) => d.data.data.birthDate ? `Lahir: ${d.data.data.birthDate}` : ''
+        (d: any) => d.data?.name ?? d.data?.data?.name ?? 'Tanpa nama',
+        (d: any) => d.data?.birthDate ?? d.data?.data?.birthDate ? `Lahir: ${d.data?.birthDate ?? d.data?.data?.birthDate}` : ''
       ]);
 
     chart.setPersonDropdown(
-      (d: any) => d.data.data.name,
+      (d: any) => d.data?.name ?? d.data?.data?.name ?? 'Tanpa nama',
       {
         onSelect: (personId: string) => {
           getPerson(personId).then(person => {
