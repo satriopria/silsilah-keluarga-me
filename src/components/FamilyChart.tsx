@@ -29,31 +29,30 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     if (viewMode === 'fan') {
       chart.setOrientationHorizontal();
     }
-    chart.setCardYSpacing(120);
-    chart.setCardXSpacing(60);
+    chart.setCardYSpacing(160);
+    chart.setCardXSpacing(200);
     chart.setTransitionTime(300);
     // Do not cap ancestry/progeny depth: family-chart's default is unlimited.
     chart.setShowSiblingsOfMain(true);
     chart.setSingleParentEmptyCard(false);
-    chart.setSingleParentEmptyCard(true, { label: 'Unknown' });
 
     chart.setCardHtml()
-      .setCardDim({ w: 220, h: 100, img_w: 60, img_h: 60, img_x: 5, img_y: 5, text_x: 75, text_y: 15 })
+      .setCardDim({ w: 120, h: 150, img_w: 100, img_h: 100, img_x: 10, img_y: 5, text_x: 10, text_y: 110 })
       .setCardDisplay([
         (d: any) => d.data?.name ?? d.data?.data?.name ?? 'Tanpa nama',
         (d: any) => d.data?.birthDate ?? d.data?.data?.birthDate ? `Lahir: ${d.data?.birthDate ?? d.data?.data?.birthDate}` : ''
       ]);
 
-    chart.setPersonDropdown(
-      (d: any) => d.data?.name ?? d.data?.data?.name ?? 'Tanpa nama',
-      {
-        onSelect: (personId: string) => {
-          getPerson(personId).then(person => {
-            if (person) onPersonClick(person);
-          });
-        }
-      }
-    );
+    // chart.setPersonDropdown(
+    //   (d: any) => d.data?.name ?? d.data?.data?.name ?? 'Tanpa nama',
+    //   {
+    //     onSelect: (personId: string) => {
+    //       getPerson(personId).then(person => {
+    //         if (person) onPersonClick(person);
+    //       });
+    //     }
+    //   }
+    // );
 
     setIsReady(true);
 
