@@ -67,7 +67,10 @@ export function PersonDetail({ person, onClose }: PersonDetailProps) {
 
   if (!person) return null;
 
-  const genderIcon = person.gender === 'male' ? '♂' : person.gender === 'female' ? '♀' : '⚧';
+  const genderIcon = (gender: string) => {
+  const icon = gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
+  return <span className={`gender-icon ${gender === 'male' ? 'male' : 'female'}`}>{icon}</span>;
+};
   const genderLabel = person.gender === 'male' ? 'Laki-laki' : person.gender === 'female' ? 'Perempuan' : 'Lainnya';
 
   return (
@@ -75,7 +78,7 @@ export function PersonDetail({ person, onClose }: PersonDetailProps) {
       <div className="modal modal-lg" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h2>{person.name} {genderIcon}</h2>
+            <h2>{person.name} {genderIcon(person.gender)}</h2>
             <span className="gender-badge">{genderLabel}</span>
           </div>
           <div className="header-actions">
@@ -98,7 +101,7 @@ export function PersonDetail({ person, onClose }: PersonDetailProps) {
                 {photoUrl ? (
                   <img src={photoUrl} alt={person.name} className="person-photo" />
                 ) : (
-                  <div className="person-photo placeholder">{genderIcon}</div>
+                  <div className="person-photo placeholder">{genderIcon(person.gender)}</div>
                 )}
               </div>
 
@@ -170,10 +173,13 @@ export function PersonDetail({ person, onClose }: PersonDetailProps) {
 }
 
 function PersonLink({ person, relation, onClick }: { person: Person; relation: string; onClick: () => void }) {
-  const genderIcon = person.gender === 'male' ? '♂' : person.gender === 'female' ? '♀' : '⚧';
+  const genderIcon = (gender: string) => {
+  const icon = gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
+  return <span className={`gender-icon ${gender === 'male' ? 'male' : 'female'}`}>{icon}</span>;
+};
   return (
     <button className="person-link" onClick={onClick}>
-      <span className="person-name">{person.name} {genderIcon}</span>
+      <span className="person-name">{person.name} {genderIcon(person.gender)}</span>
       <span className="person-relation">{relation}</span>
       {person.birthDate && <span className="person-year">({person.birthDate.split('-')[0]})</span>}
     </button>

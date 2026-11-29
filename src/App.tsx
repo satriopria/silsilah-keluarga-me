@@ -206,7 +206,10 @@ function App() {
 }
 
 function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
-  const genderIcon = (gender: string) => gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
+    const genderIcon = (gender: string) => {
+    const icon = gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
+    return <span className={`gender-icon ${gender === 'male' ? 'male' : 'female'}`}>{icon}</span>;
+  };
 
   if (persons.length === 0) {
     return (
@@ -222,7 +225,7 @@ function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSel
   return (
     <div className="person-list">
       {persons.map(person => (
-        <button key={person.id} className="person-card" onClick={() => onSelect(person.id)}>
+        <button key={person.id} className={`person-card ${person.gender === 'female' ? 'female' : 'male'}`} onClick={() => onSelect(person.id)}>
           <div className="card-avatar">{genderIcon(person.gender)}</div>
           <div className="card-info">
             <div className="card-name">{person.name}</div>

@@ -76,7 +76,10 @@ export function SearchBar({ onSelect, placeholder = 'Cari nama anggota keluarga.
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const genderIcon = (gender: string) => gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
+  const genderIcon = (gender: string) => {
+  const icon = gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
+  return <span className={`gender-icon ${gender === 'male' ? 'male' : 'female'}`}>{icon}</span>;
+};
 
   return (
     <div className="search-container">
