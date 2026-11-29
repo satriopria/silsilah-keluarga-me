@@ -32,9 +32,9 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     chart.setCardYSpacing(120);
     chart.setCardXSpacing(60);
     chart.setTransitionTime(300);
-    chart.setAncestryDepth(10);
-    chart.setProgenyDepth(10);
+    // Do not cap ancestry/progeny depth: family-chart's default is unlimited.
     chart.setShowSiblingsOfMain(true);
+    chart.setSingleParentEmptyCard(false);
     chart.setSingleParentEmptyCard(true, { label: 'Unknown' });
 
     chart.setCardHtml()
