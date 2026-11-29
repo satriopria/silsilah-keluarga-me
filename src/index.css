@@ -292,6 +292,20 @@ a:hover {
 }
 
 /* family-chart ships white relationship lines; make them visible on our light canvas. */
+.f3 div.card-male .person-icon svg {
+  color: #fff;
+  background-color: #2563eb;
+}
+
+.f3 div.card-female .person-icon svg {
+  color: #fff;
+  background-color: #db2777;
+}
+
+.f3 {
+  --male-color: #2563eb;
+  --female-color: #db2777;
+}
 .family-chart-container .link,
 .family-chart-container path.link,
 .family-chart-container .f3 .link {

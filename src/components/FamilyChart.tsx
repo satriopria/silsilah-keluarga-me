@@ -111,7 +111,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
   return (
     <div
       ref={containerRef}
-      className={`family-chart-container ${className}`}
+      className={`f3 family-chart-container ${className}`}
       style={{ width: '100%', height: '100%', minHeight: '600px' }}
     />
   );
