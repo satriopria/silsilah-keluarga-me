@@ -92,66 +92,60 @@ export async function importFromJson(jsonString: string): Promise<{ success: boo
     const { initDatabase } = await import('./database');
     const db = await initDatabase();
 
-    // Remove BEGIN TRANSACTION, execute statements independently or handle in one execute call if possible. 
-    // To be safe and simple, we will execute them sequentially.
-
     await db.run('DELETE FROM media_files');
     await db.run('DELETE FROM marriages');
     await db.run('DELETE FROM persons');
 
     for (const person of backup.persons) {
-        await db.run(
-          `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, bio, photo_path, father_id, mother_id, spouse_id, child_ids, generation, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            person.id,
-            person.name,
-            person.gender,
-            person.birthDate || null,
-            person.deathDate || null,
-            person.birthPlace || null,
-            person.deathPlace || null,
-            person.bio || null,
-            person.photoPath || null,
-            person.fatherId || null,
-            person.motherId || null,
-            person.spouseId || null,
-            JSON.stringify(person.childIds),
-            person.generation,
-            person.createdAt,
-            person.updatedAt
-          ]
-        );
-      }
-
-      for (const marriage of backup.marriages || []) {
-        await db.run(
-          `INSERT INTO marriages (id, husband_id, wife_id, marriage_date, marriage_place, divorce_date, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [marriage.id, marriage.husbandId, marriage.wifeId, marriage.marriageDate || null, marriage.marriagePlace || null, marriage.divorceDate || null, marriage.createdAt]
-        );
-      }
-
-      for (const media of backup.mediaFiles || []) {
-        await db.run(
-          `INSERT INTO media_files (id, person_id, file_name, file_path, mime_type, size, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [media.id, media.personId, media.fileName, media.filePath, media.mimeType, media.size, media.createdAt]
-        );
-      }
-
-      return {
-        success: true,
-        message: 'Import berhasil',
-        stats: {
-          persons: backup.persons.length,
-          marriages: backup.marriages?.length || 0,
-          mediaFiles: backup.mediaFiles?.length || 0
-        }
-      };
-    } catch (error) {
-      throw error;
+      await db.run(
+        `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, bio, photo_path, father_id, mother_id, spouse_id, child_ids, generation, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          person.id,
+          person.name,
+          person.gender,
+          person.birthDate || null,
+          person.deathDate || null,
+          person.birthPlace || null,
+          person.deathPlace || null,
+          person.bio || null,
+          person.photoPath || null,
+          person.fatherId || null,
+          person.motherId || null,
+          person.spouseId || null,
+          JSON.stringify(person.childIds),
+          person.generation,
+          person.createdAt,
+          person.updatedAt
+        ]
+      );
     }
+
+    for (const marriage of backup.marriages || []) {
+      await db.run(
+        `INSERT INTO marriages (id, husband_id, wife_id, marriage_date, marriage_place, divorce_date, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [marriage.id, marriage.husbandId, marriage.wifeId, marriage.marriageDate || null, marriage.marriagePlace || null, marriage.divorceDate || null, marriage.createdAt]
+      );
+    }
+
+    for (const media of backup.mediaFiles || []) {
+      await db.run(
+        `INSERT INTO media_files (id, person_id, file_name, file_path, mime_type, size, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [media.id, media.personId, media.fileName, media.filePath, media.mimeType, media.size, media.createdAt]
+      );
+    }
+
+    return {
+      success: true,
+      message: 'Import berhasil',
+      stats: {
+        persons: backup.persons.length,
+        marriages: backup.marriages?.length || 0,
+        mediaFiles: backup.mediaFiles?.length || 0
+      }
+    };
   } catch (error) {
     return { success: false, message: `Import gagal: ${error instanceof Error ? error.message : 'Unknown error'}` };
   }
