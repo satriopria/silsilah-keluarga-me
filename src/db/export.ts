@@ -51,7 +51,7 @@ export async function exportToJson(): Promise<string> {
 export async function saveBackupToFile(): Promise<string> {
   const json = await exportToJson();
   const fileName = `silsilah-backup-${new Date().toISOString().split('T')[0]}.json`;
-
+  
   if (Capacitor.getPlatform() === 'web') {
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -62,20 +62,21 @@ export async function saveBackupToFile(): Promise<string> {
     URL.revokeObjectURL(url);
     return fileName;
   } else {
+    const filePath = `${Directory.Documents}/${fileName}`;
     await Filesystem.writeFile({
-      path: fileName,
+      path: filePath,
       data: json,
       directory: Directory.Documents,
       encoding: Encoding.UTF8
     });
-
+    
     await Share.share({
       title: 'Backup Silsilah Keluarga',
       text: `Backup otomatis tanggal ${new Date().toLocaleDateString('id-ID')}`,
-      files: [fileName],
+      files: [filePath], // Use the actual file path instead of just filename
       dialogTitle: 'Simpan atau bagikan backup'
     });
-
+    
     return fileName;
   }
 }
@@ -91,16 +92,16 @@ export async function importFromJson(jsonString: string): Promise<{ success: boo
     const { initDatabase } = await import('./database');
     const db = await initDatabase();
 
-    await db.run('BEGIN TRANSACTION');
+    // Remove BEGIN TRANSACTION, execute statements independently or handle in one execute call if possible. 
+    // To be safe and simple, we will execute them sequentially.
 
-    try {
-      await db.run('DELETE FROM media_files');
-      await db.run('DELETE FROM marriages');
-      await db.run('DELETE FROM persons');
+    await db.run('DELETE FROM media_files');
+    await db.run('DELETE FROM marriages');
+    await db.run('DELETE FROM persons');
 
-      for (const person of backup.persons) {
+    for (const person of backup.persons) {
         await db.run(
-          `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, bio, photo_path, father_id, mother_id, spouse_ids, child_ids, generation, created_at, updated_at)
+          `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, bio, photo_path, father_id, mother_id, spouse_id, child_ids, generation, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             person.id,
@@ -114,7 +115,7 @@ export async function importFromJson(jsonString: string): Promise<{ success: boo
             person.photoPath || null,
             person.fatherId || null,
             person.motherId || null,
-            person.spouseId,
+            person.spouseId || null,
             JSON.stringify(person.childIds),
             person.generation,
             person.createdAt,
@@ -139,8 +140,6 @@ export async function importFromJson(jsonString: string): Promise<{ success: boo
         );
       }
 
-      await db.run('COMMIT');
-
       return {
         success: true,
         message: 'Import berhasil',
@@ -151,7 +150,6 @@ export async function importFromJson(jsonString: string): Promise<{ success: boo
         }
       };
     } catch (error) {
-      await db.run('ROLLBACK');
       throw error;
     }
   } catch (error) {

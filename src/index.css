@@ -291,7 +291,38 @@ a:hover {
   min-height: 500px;
 }
 
-/* family-chart ships white relationship lines; make them visible on our light canvas. */
+/* family-chart custom styling & fixes */
+.f3 {
+  --male-color: #2563eb;
+  --female-color: #db2777;
+  background-color: var(--color-surface);
+}
+
+/* Hide or style the default black search box in family-chart */
+.f3 .f3-search,
+.f3 div.f3-search {
+  display: none !important;
+}
+
+/* Fix card background and avoid solid full-card color blocking */
+.f3 .card-main,
+.f3 .card,
+.f3 div.card {
+  background: var(--color-surface) !important;
+  border: 1px solid var(--color-border) !important;
+  box-shadow: var(--shadow-sm) !important;
+  border-radius: var(--radius-md) !important;
+  color: var(--color-text) !important;
+}
+
+.f3 div.card-male {
+  border-left: 4px solid #2563eb !important;
+}
+
+.f3 div.card-female {
+  border-left: 4px solid #db2777 !important;
+}
+
 .f3 div.card-male .person-icon svg {
   color: #fff;
   background-color: #2563eb;
@@ -302,9 +333,12 @@ a:hover {
   background-color: #db2777;
 }
 
-.f3 {
-  --male-color: #2563eb;
-  --female-color: #db2777;
+.f3 .link,
+.f3 path.link,
+.f3 .f3 .link {
+  stroke: #475569 !important;
+  stroke-width: 2px !important;
+  opacity: 1 !important;
 }
 .family-chart-container .link,
 .family-chart-container path.link,
@@ -645,6 +679,12 @@ a:hover {
   border-color: var(--color-primary);
   background: var(--color-primary-light);
   color: var(--color-primary);
+}
+
+.gender-btn.female-active {
+  border-color: #ec4899;
+  background: #fce7f3;
+  color: #db2777;
 }
 
 .segmented-control {

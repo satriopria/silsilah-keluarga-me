@@ -209,7 +209,7 @@ export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
                   <button
                     key={opt.value}
                     type="button"
-                    className={`gender-btn ${formData.gender === opt.value ? 'active' : ''}`}
+                    className={`gender-btn ${formData.gender === opt.value ? 'active' : ''} ${opt.value === 'female' ? 'female-active' : ''}`}
                     onClick={() => setFormData(prev => ({ ...prev, gender: opt.value }))}
                   >
                     <span>{opt.icon}</span> {opt.label}

@@ -222,9 +222,11 @@ function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSel
     );
   }
 
+  const sortedPersons = [...persons].sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
+
   return (
     <div className="person-list">
-      {persons.map(person => (
+      {sortedPersons.map(person => (
         <button key={person.id} className={`person-card ${person.gender === 'female' ? 'female' : 'male'}`} onClick={() => onSelect(person.id)}>
           <div className="card-avatar">{genderIcon(person.gender)}</div>
           <div className="card-info">
