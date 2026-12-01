@@ -155,6 +155,41 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     
     await connection.execute(SCHEMA);
 
+    // Seed a small starter family on a fresh installation so the chart is
+    // immediately useful. Existing databases are left untouched.
+    const personCount = await connection.query('SELECT COUNT(*) as count FROM persons');
+    if (Number(personCount.values?.[0]?.count || 0) === 0) {
+      const now = new Date().toISOString();
+      const starterPersons = [
+        { id: 'seed-satrio', name: 'Satrio', gender: 'male', fatherId: 'seed-salekan', motherId: 'seed-jujuk', spouseId: 'seed-sherly', children: [] },
+        { id: 'seed-sherly', name: 'Sherly', gender: 'female', fatherId: 'seed-sugiarto', motherId: 'seed-ririn', spouseId: 'seed-satrio', children: [] },
+        { id: 'seed-salekan', name: 'Salekan', gender: 'male', spouseId: 'seed-jujuk', children: ['seed-satrio'] },
+        { id: 'seed-jujuk', name: 'Jujuk', gender: 'female', spouseId: 'seed-salekan', children: ['seed-satrio'] },
+        { id: 'seed-sugiarto', name: 'Sugiarto', gender: 'male', spouseId: 'seed-ririn', children: ['seed-sherly'] },
+        { id: 'seed-ririn', name: 'Ririn', gender: 'female', spouseId: 'seed-sugiarto', children: ['seed-sherly'] }
+      ];
+
+      for (const person of starterPersons) {
+        const parentIds = [person.fatherId, person.motherId].filter(Boolean);
+        await connection.run(
+          `INSERT INTO persons (id, name, gender, is_alive, father_id, mother_id, spouse_id, child_ids, generation, created_at, updated_at)
+           VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            person.id,
+            person.name,
+            person.gender,
+            person.fatherId || null,
+            person.motherId || null,
+            person.spouseId || null,
+            JSON.stringify(person.children),
+            parentIds.length ? 1 : 0,
+            now,
+            now
+          ]
+        );
+      }
+    }
+
     db = connection;
     return connection;
   })();
