@@ -37,7 +37,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     chart.setSingleParentEmptyCard(false);
 
     chart.setCardHtml()
-      .setCardDim({ w: 120, h: 150, img_w: 100, img_h: 100, img_x: 10, img_y: 5, text_x: 10, text_y: 110 })
+      .setCardDim({ w: 120, h: 160, img_w: 100, img_h: 100, img_x: 0, img_y: 0 })
       .setCardDisplay([
         (d: any) => d.data?.name ?? d.data?.data?.name ?? 'Tanpa nama',
         (d: any) => d.data?.birthDate ?? d.data?.data?.birthDate ? `Lahir: ${d.data?.birthDate ?? d.data?.data?.birthDate}` : ''

@@ -687,6 +687,29 @@ a:hover {
   color: #db2777;
 }
 
+/* family-chart HTML cards: place the name below the photo/icon */
+.f3 div.card-image-rect {
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  padding-top: 5px !important;
+}
+
+.f3 div.card-image-rect img,
+.f3 div.card-image-rect .person-icon {
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 0 0 auto !important;
+}
+
+.f3 div.card-image-rect div.card-label {
+  height: auto !important;
+  width: 100% !important;
+  padding: 5px 4px !important;
+  text-align: center !important;
+  overflow-wrap: anywhere !important;
+}
+
 .segmented-control {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
