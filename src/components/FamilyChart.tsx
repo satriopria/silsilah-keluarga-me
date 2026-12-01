@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createChart, Chart, formatData } from 'family-chart';
 import type { Person } from '../db/database';
-import { getAllPersons, getPerson } from '../db/repository';
+import { getAllPersons } from '../db/repository';
 import { getPhotoUrl } from '../utils/fileStorage';
 import 'family-chart/styles/family-chart.css';
 
