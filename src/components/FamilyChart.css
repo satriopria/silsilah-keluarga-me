@@ -1,0 +1,147 @@
+/* ---------- Wadah ---------- */
+.silsilah {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  background: #f4f8f5;
+  border-radius: 16px;
+}
+
+.silsilah-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 380px;
+}
+
+.silsilah-judul { display: none; }
+
+.silsilah--banyak .silsilah-judul {
+  display: block;
+  margin: 0;
+  padding: 12px 172px 12px 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2f6b4a;
+  background: #e5f0e9;
+}
+
+.silsilah-badan {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.silsilah .silsilah-badan > .f3 {
+  position: absolute;
+  inset: 0;
+  font-family: inherit;
+}
+
+/* ---------- Garis hubungan ---------- */
+.silsilah .f3 path.link {
+  stroke: #93ab9c;
+  stroke-width: 2px;
+}
+
+/* ---------- Kartu ---------- */
+.silsilah .f3 div.card div.card-inner.kartu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 132px;
+  height: 164px;
+  padding: 14px 8px 8px;
+  overflow: hidden;
+  color: #1f2937;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #e2e8e4;
+  border-top: 5px solid var(--aksen);
+  border-radius: 14px;
+  box-shadow: 0 3px 10px rgba(31, 61, 43, 0.1);
+  outline: none;
+}
+
+.silsilah .f3 div.card-main div.card-inner.kartu {
+  border-color: var(--aksen);
+  box-shadow: 0 0 0 4px rgba(47, 133, 90, 0.3), 0 6px 16px rgba(31, 61, 43, 0.15);
+}
+
+.silsilah .kartu--l { --aksen: #4a7fc1; --lembut: #e7f0fb; }
+.silsilah .kartu--p { --aksen: #c8648c; --lembut: #fbeaf1; }
+
+.silsilah .kartu-foto {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--aksen);
+  background: var(--lembut);
+  border-radius: 50%;
+}
+
+.silsilah .kartu-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.silsilah .kartu-nama {
+  display: -webkit-box;
+  flex: 0 0 auto;
+  width: 100%;
+  margin-top: 8px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.silsilah .kartu-tahun {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* ---------- Tombol kontrol ---------- */
+.family-chart-controls {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+  display: flex;
+  gap: 8px;
+}
+
+.family-chart-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: #2f6b4a;
+  background: #fff;
+  border: 1px solid #dbe5de;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(31, 61, 43, 0.12);
+  cursor: pointer;
+}
+
+.family-chart-controls button.utama {
+  color: #fff;
+  background: #2f855a;
+  border-color: #2f855a;
+}
