@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { createChart, Chart, formatData } from 'family-chart';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createChart, formatData } from 'family-chart';
 import type { Person } from '../db/database';
 import { getAllPersons } from '../db/repository';
 import { getPhotoUrl } from '../utils/fileStorage';
@@ -13,16 +13,22 @@ interface FamilyChartProps {
   className?: string;
 }
 
-// Jarak antarkartu (titik tengah ke titik tengah).
-// Harus lebih besar dari ukuran kartu di CSS: 132 x 164.
+// Jarak titik tengah antarkartu. Kartu berukuran 116 x 44 (lihat CSS).
+// Mode 'fan' = horizontal: x = jarak antargenerasi, y = jarak antarsaudara.
 const SPACING = {
-  tree: { x: 156, y: 220 },
-  fan: { x: 200, y: 188 },
+  tree: { x: 128, y: 72 },
+  fan: { x: 150, y: 58 },
 };
 
 type Rels = { parents: string[]; spouses: string[]; children: string[] };
+type Group = { mainId: string; name: string; size: number };
+type ChartPerson = {
+  id: string;
+  data: { gender: 'M' | 'F'; name: string; birthDate?: string; deathDate?: string; avatar?: string };
+  rels: Rels;
+};
 
-/** Menyusun relasi dua arah dan membuang ID yang orangnya tidak ada. */
+/** Relasi dua arah; ID yang tidak ada dibuang. */
 function buildRels(persons: Person[]) {
   const rels = new Map<string, Rels>(
     persons.map(p => [p.id, { parents: [], spouses: [], children: [] }])
@@ -45,7 +51,6 @@ function buildRels(persons: Person[]) {
     add(rels.get(b)!.spouses, a);
   };
 
-  // fatherId/motherId diprioritaskan, childIds hanya melengkapi
   persons.forEach(p => {
     linkParent(p.fatherId, p.id);
     linkParent(p.motherId, p.id);
@@ -54,25 +59,53 @@ function buildRels(persons: Person[]) {
     (p.childIds ?? []).forEach(childId => linkParent(p.id, childId));
     linkSpouse(p.id, p.spouseId);
   });
-  // Dua orang tua dari anak yang sama digambar sebagai pasangan,
-  // agar keduanya muncul di pohon.
+  // Dua orang tua dari anak yang sama dianggap pasangan, agar keduanya tampil.
   rels.forEach(r => {
     if (r.parents.length === 2) linkSpouse(r.parents[0], r.parents[1]);
   });
   return rels;
 }
 
-/** Leluhur teratas dari seseorang. */
-function topAncestor(id: string, rels: Map<string, Rels>) {
-  const seen = new Set<string>();
-  let current = id;
-  while (!seen.has(current)) {
-    seen.add(current);
-    const parent = rels.get(current)?.parents[0];
-    if (!parent) break;
-    current = parent;
+/** Siapa saja yang tergambar bila `mainId` jadi pusat: dirinya dan keturunannya,
+ *  ditambah pasangan masing-masing (pasangan tidak diperluas ke leluhur atau anak dari pasangan lain). */
+function coverOf(mainId: string, rels: Map<string, Rels>) {
+  const lineage = new Set<string>([mainId]);
+  const queue = [mainId];
+  while (queue.length) {
+    rels.get(queue.pop()!)!.children.forEach(id => {
+      if (!lineage.has(id)) {
+        lineage.add(id);
+        queue.push(id);
+      }
+    });
   }
-  return current;
+  const seen = new Set(lineage);
+  lineage.forEach(id => rels.get(id)!.spouses.forEach(sp => seen.add(sp)));
+  return seen;
+}
+
+/** Bagi semua orang ke dalam sesedikit mungkin keluarga, mulai dari leluhur. */
+function buildGroups(persons: Person[], rels: Map<string, Rels>): Group[] {
+  const byId = new Map(persons.map(p => [p.id, p]));
+  const left = new Set(persons.map(p => p.id));
+  const roots = persons
+    .filter(p => rels.get(p.id)!.parents.length === 0)
+    .map(p => ({ id: p.id, cover: coverOf(p.id, rels) }))
+    .sort((a, b) => b.cover.size - a.cover.size);
+
+  const groups: Group[] = [];
+  const take = (id: string, cover: Set<string>) => {
+    if (![...cover].some(x => left.has(x))) return;
+    groups.push({ mainId: id, name: byId.get(id)!.name, size: cover.size });
+    cover.forEach(x => left.delete(x));
+  };
+  roots.forEach(r => take(r.id, r.cover));
+  while (left.size) {
+    const id = [...left][0]; // sisa yang saling menjadi leluhur (data berputar)
+    take(id, coverOf(id, rels));
+    left.delete(id);
+  }
+  return groups;
 }
 
 const escapeHtml = (value: unknown) =>
@@ -80,137 +113,170 @@ const escapeHtml = (value: unknown) =>
 
 const getYear = (value: unknown) => String(value ?? '').match(/\d{4}/)?.[0];
 
-function cardHtml(d: any) {
-  const p = d.data.data;
-  const name = p.name || 'Tanpa nama';
-  const initials = String(name).trim().split(/\s+/).slice(0, 2)
-    .map((word: string) => word.charAt(0).toUpperCase()).join('');
-  const born = getYear(p.birthDate);
-  const died = getYear(p.deathDate);
-  const years = died ? (born ? `${born} – ${died}` : `Wafat ${died}`) : born ? `Lahir ${born}` : '';
-  const photo = p.avatar
-    ? `<img src="${escapeHtml(p.avatar)}" alt="">`
-    : `<span>${escapeHtml(initials)}</span>`;
+function makeCardHtml(focusId: string) {
+  return (d: any) => {
+    const p = d.data.data;
+    const name = p.name || 'Tanpa nama';
+    const initials = String(name).trim().split(/\s+/).slice(0, 2)
+      .map((w: string) => w.charAt(0).toUpperCase()).join('');
+    const born = getYear(p.birthDate);
+    const died = getYear(p.deathDate);
+    const years = died ? `${born ?? '?'}–${died}` : born ?? '';
+    const photo = p.avatar
+      ? `<img src="${escapeHtml(p.avatar)}" alt="" loading="lazy">`
+      : escapeHtml(initials);
+    return `
+      <div class="card-inner kartu ${p.gender === 'M' ? 'kartu--l' : 'kartu--p'} ${d.data.id === focusId ? 'kartu--fokus' : ''}">
+        <div class="kartu-foto">${photo}</div>
+        <div class="kartu-teks">
+          <div class="kartu-nama">${escapeHtml(name)}</div>
+          ${years ? `<div class="kartu-tahun">${escapeHtml(years)}</div>` : ''}
+        </div>
+      </div>`;
+  };
+}
 
-  return `
-    <div class="card-inner kartu ${p.gender === 'M' ? 'kartu--l' : 'kartu--p'}">
-      <div class="kartu-foto">${photo}</div>
-      <div class="kartu-nama" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
-      <div class="kartu-tahun">${years}</div>
-    </div>`;
+function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
+  data: ChartPerson[];
+  mainId: string;
+  focusId: string;
+  viewMode: 'tree' | 'fan';
+  onPick: (id: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const fitRef = useRef<() => void>(() => {});
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const spacing = SPACING[viewMode];
+    const chart = createChart(el, formatData(structuredClone(data)));
+    if (viewMode === 'fan') chart.setOrientationHorizontal();
+    else chart.setOrientationVertical();
+    chart
+      .setCardXSpacing(spacing.x)
+      .setCardYSpacing(spacing.y)
+      .setTransitionTime(250)
+      .setShowSiblingsOfMain(false)
+      .setSingleParentEmptyCard(false);
+    chart.setCardHtml()
+      .setCardInnerHtmlCreator(makeCardHtml(focusId))
+      .setOnCardClick((_e: Event, d: any) => pickRef.current(d.data.id));
+    chart.updateMainId(mainId);
+    chart.updateTree({ initial: true });
+
+    // Pohon besar yang dipaskan jadi terlalu kecil: tampilkan skala nyaman dan biarkan digeser.
+    const dim = chart.store.getTree()?.dim;
+    const box = el.getBoundingClientRect();
+    const fitScale = dim ? Math.min(box.width / dim.width, box.height / dim.height) : 1;
+    if (fitScale < 0.55) {
+      chart.updateTree({ initial: false, tree_position: 'main_to_middle', scale: 0.8, transition_time: 0 });
+    }
+    fitRef.current = () => chart.updateTree({ initial: false, tree_position: 'fit', transition_time: 300 });
+    return () => el.replaceChildren();
+  }, [data, mainId, focusId, viewMode]);
+
+  return (
+    <div className="silsilah-badan">
+      <div ref={ref} className="f3" />
+      <button type="button" className="silsilah-paskan" onClick={() => fitRef.current()}>
+        Paskan
+      </button>
+    </div>
+  );
 }
 
 export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className = '' }: FamilyChartProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [persons, setPersons] = useState<Person[]>([]);
+  const [chartData, setChartData] = useState<ChartPerson[]>([]);
+  const [rels, setRels] = useState<Map<string, Rels>>(new Map());
+  const [openMain, setOpenMain] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
-  // Disimpan di ref agar pergantian fungsi dari parent tidak menggambar ulang pohon
   const clickRef = useRef(onPersonClick);
   clickRef.current = onPersonClick;
 
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
     let cancelled = false;
+    (async () => {
+      const list = await getAllPersons();
+      const r = buildRels(list);
+      const data: ChartPerson[] = await Promise.all(list.map(async p => ({
+        id: p.id,
+        data: {
+          gender: (p.gender === 'male' ? 'M' : 'F') as 'M' | 'F',
+          name: p.name,
+          birthDate: p.birthDate,
+          deathDate: p.deathDate,
+          avatar: p.photoPath ? await getPhotoUrl(p.photoPath) : undefined,
+        },
+        rels: r.get(p.id)!,
+      })));
+      if (cancelled) return;
+      setPersons(list);
+      setRels(r);
+      setChartData(data);
+      setLoaded(true);
+    })().catch(err => console.error('Failed to render chart:', err));
+    return () => { cancelled = true; };
+  }, [rootPersonId]);
 
-    const renderCharts = async () => {
-      const persons = await getAllPersons();
-      const rels = buildRels(persons);
-      const chartData = await Promise.all(persons.map(async p => {
-        const photoUrl = p.photoPath ? await getPhotoUrl(p.photoPath) : undefined;
-        return {
-          id: p.id,
-          data: {
-            gender: (p.gender === 'male' ? 'M' : 'F') as 'M' | 'F',
-            name: p.name,
-            birthDate: p.birthDate,
-            deathDate: p.deathDate,
-            avatar: photoUrl,
-          },
-          rels: rels.get(p.id)!,
-        };
-      }));
-      if (cancelled || persons.length === 0) return;
+  const groups = useMemo(() => buildGroups(persons, rels), [persons, rels]);
+  const personById = useMemo(() => new Map(persons.map(p => [p.id, p])), [persons]);
 
-      container.replaceChildren();
-      const personById = new Map(persons.map(p => [p.id, p]));
-      const pending = new Set(persons.map(p => p.id));
-      const charts: Chart[] = [];
-      const spacing = SPACING[viewMode];
-      let mainId = personById.has(rootPersonId) ? rootPersonId : persons[0].id;
+  // Buka keluarga yang memuat orang terpilih; kalau tidak ada, yang terbesar.
+  const defaultOpen = useMemo(() => {
+    const hit = groups.find(g => coverOf(g.mainId, rels).has(rootPersonId));
+    return (hit ?? groups[0])?.mainId ?? null;
+  }, [groups, rels, rootPersonId]);
+  const active = openMain && groups.some(g => g.mainId === openMain) ? openMain : defaultOpen;
 
-      // Satu pohon hanya memuat kerabat dari satu orang utama. Selama masih ada
-      // anggota yang belum tampil, buat panel tambahan untuk mereka.
-      while (pending.size > 0) {
-        const panel = document.createElement('section');
-        panel.className = 'silsilah-panel';
-        const title = document.createElement('h3');
-        title.className = 'silsilah-judul';
-        const body = document.createElement('div');
-        body.className = 'silsilah-badan';
-        const element = document.createElement('div');
-        element.className = 'f3';
-        body.append(element);
-        panel.append(title, body);
-        container.append(panel);
+  const pick = (id: string) => {
+    const person = personById.get(id);
+    if (person) clickRef.current(person);
+  };
 
-        // Tiap chart mendapat salinan data karena library menandai objeknya
-        const chart = createChart(element, formatData(structuredClone(chartData)));
-        if (viewMode === 'fan') chart.setOrientationHorizontal();
-        else chart.setOrientationVertical();
-        chart
-          .setCardXSpacing(spacing.x)
-          .setCardYSpacing(spacing.y)
-          .setTransitionTime(300)
-          .setShowSiblingsOfMain(true)
-          .setSingleParentEmptyCard(false);
-
-        chart.setCardHtml()
-          .setCardInnerHtmlCreator(cardHtml)
-          .setOnCardClick((_e: Event, d: any) => {
-            const person = personById.get(d.data.id);
-            if (person) clickRef.current(person);
-          });
-
-        chart.updateMainId(mainId);
-        chart.updateTree({ initial: true });
-        charts.push(chart);
-
-        pending.delete(mainId);
-        chart.store.getTree()?.data.forEach((node: any) => pending.delete(node.data.id));
-
-        title.textContent = `Keluarga ${personById.get(mainId)!.name}`;
-
-        const remaining = [...pending];
-        if (remaining.length === 0) break;
-        const next = remaining.find(id => rels.get(id)!.parents.length > 0) ?? remaining[0];
-        const ancestor = topAncestor(next, rels);
-        mainId = ancestor;
-      }
-
-      container.classList.toggle('silsilah--banyak', charts.length > 1);
-      // Paskan ulang setelah tinggi semua panel final
-      charts.forEach(chart => chart.updateTree({ initial: true }));
-    };
-
-    renderCharts().catch(error => console.error('Failed to render chart:', error));
-
-    return () => {
-      cancelled = true;
-      container.replaceChildren();
-    };
-  }, [rootPersonId, viewMode]);
+  if (loaded && persons.length === 0) {
+    return (
+      <div className={`silsilah silsilah--kosong ${className}`}>
+        <p>Belum ada anggota keluarga. Tekan Tambah untuk mulai.</p>
+      </div>
+    );
+  }
 
   return (
-    <div
-      ref={containerRef}
-      className={`silsilah family-chart-container ${className}`}
-      style={{ width: '100%', height: '100%', minHeight: '600px' }}
-    />
+    <div className={`silsilah family-chart-container ${className}`}>
+      {groups.map(g => {
+        const open = g.mainId === active;
+        return (
+          <section key={g.mainId} className={`silsilah-panel ${open ? 'terbuka' : ''}`}>
+            <button
+              type="button"
+              className="silsilah-judul"
+              aria-expanded={open}
+              onClick={() => setOpenMain(open ? '' : g.mainId)}
+            >
+              <span className="silsilah-nama">Keluarga {g.name}</span>
+              <span className="silsilah-jumlah">{g.size} orang</span>
+              <svg className="silsilah-panah" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            {open && (
+              <ChartPanel data={chartData} mainId={g.mainId} focusId={rootPersonId} viewMode={viewMode} onPick={pick} />
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
 const iconProps = {
-  width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+  width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
   strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
 } as const;
 

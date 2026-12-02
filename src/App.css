@@ -1,2 +1,82 @@
-/* App-specific styles (if needed) */
-/* All styles are in index.css */
+/* ---------- Token ---------- */
+:root {
+  --bg: #edf1ec;
+  --surface: #fff;
+  --ink: #1a2822;
+  --muted: #5a6e63;
+  --line: #d3dcd5;
+  --brand: #2c4a3b;
+  --brand-hover: #234034;
+  --l: #3f5fa8;
+  --p: #b04a72;
+  --danger: #b3261e;
+  --r: 8px;
+  --kontrol: 40px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { color: var(--ink); background: var(--bg); -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--l); outline-offset: 2px; }
+
+/* ---------- Kerangka ---------- */
+.app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; max-width: 900px; margin: 0 auto; background: var(--bg); }
+.app-main { position: relative; min-height: 0; overflow: hidden; }
+
+/* ---------- Header ---------- */
+.bar { padding: max(env(safe-area-inset-top), 10px) 12px 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.bar-judul { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.bar-aksi { display: flex; flex: none; align-items: center; gap: 6px; }
+
+.seg { display: flex; padding: 2px; background: var(--bg); border-radius: var(--r); }
+.seg button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); background: none; border: 0; border-radius: 6px; }
+.seg button.aktif { color: #fff; background: var(--brand); }
+
+.tombol { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.tombol--utama { color: #fff; background: var(--brand); border-color: var(--brand); }
+.tombol--utama:active { background: var(--brand-hover); }
+.tombol--ikon { width: 36px; padding: 0; }
+.tombol:disabled { opacity: .55; cursor: default; }
+
+/* ---------- Pencarian ---------- */
+.cari { position: relative; margin-top: 8px; }
+.cari input { width: 100%; height: 38px; padding: 0 12px 0 36px; font-size: 14px; background: var(--bg); border: 1px solid transparent; border-radius: var(--r); }
+.cari input:focus { background: #fff; border-color: var(--brand); outline: none; }
+.cari-ikon { position: absolute; top: 10px; left: 11px; color: var(--muted); pointer-events: none; }
+.cari-hasil { position: absolute; top: 42px; right: 0; left: 0; z-index: 30; margin: 0; padding: 4px; list-style: none; max-height: 50vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 8px 24px rgba(26, 40, 34, .16); }
+.cari-hasil button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 8px; text-align: left; background: none; border: 0; border-radius: 6px; }
+.cari-hasil button:active { background: var(--bg); }
+.cari-titik { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.cari-titik.l { background: var(--l); }
+.cari-titik.p { background: var(--p); }
+.cari-nama { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.cari-tahun { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cari-kosong { padding: 12px 8px; font-size: 13px; color: var(--muted); }
+
+/* ---------- Footer ---------- */
+.stat { display: flex; align-items: center; gap: 10px; padding: 6px 12px max(env(safe-area-inset-bottom), 6px); font-size: 12px; background: var(--surface); border-top: 1px solid var(--line); }
+.stat-total { flex: none; color: var(--muted); }
+.stat-total b { color: var(--ink); }
+.stat-gen { display: flex; flex: 1; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.stat-gen::-webkit-scrollbar { display: none; }
+.stat-chip { flex: none; padding: 3px 8px; color: var(--muted); background: var(--bg); border-radius: 999px; font-variant-numeric: tabular-nums; }
+.stat-chip b { color: var(--ink); }
+
+/* ---------- Lembar bawah (menu & form) ---------- */
+.lembar-latar { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(26, 40, 34, .45); }
+.lembar { width: 100%; max-width: 560px; background: var(--surface); border-radius: 16px 16px 0 0; animation: naik .18s ease-out; }
+.lembar--menu { padding: 8px 8px max(env(safe-area-inset-bottom), 12px); }
+.lembar-pegangan { width: 36px; height: 4px; margin: 4px auto 8px; background: var(--line); border-radius: 2px; }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; font-size: 15px; text-align: left; background: none; border: 0; border-radius: var(--r); }
+.menu-item:active { background: var(--bg); }
+.menu-item svg { flex: none; color: var(--brand); }
+.menu-item small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+@keyframes naik { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lembar { animation: none; } }
+
+/* ---------- Toast ---------- */
+.toast { position: fixed; right: 12px; bottom: max(env(safe-area-inset-bottom), 12px); left: 12px; z-index: 80; max-width: 520px; margin: 0 auto; padding: 12px 14px; font-size: 13px; color: #fff; background: var(--brand); border-radius: var(--r); box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
+.toast--galat { background: var(--danger); }

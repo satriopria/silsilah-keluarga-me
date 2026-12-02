@@ -22,6 +22,7 @@ export interface Person {
   fatherId?: string;
   motherId?: string;
   spouseId?: string;
+  spouseIds: string[];
   childIds: string[];
   generation: number;
   createdAt: string;
@@ -64,6 +65,7 @@ const SCHEMA = `
     father_id TEXT,
     mother_id TEXT,
     spouse_id TEXT,
+    spouse_ids TEXT NOT NULL DEFAULT '[]',
     child_ids TEXT NOT NULL DEFAULT '[]',
     generation INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -154,6 +156,18 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     }
     
     await connection.execute(SCHEMA);
+    // Migrasi database lama: tambahkan daftar pasangan tanpa menghapus data.
+    try {
+      const columns = (await connection.query('PRAGMA table_info(persons)')).values?.map((v: any) => v.name) || [];
+      if (!columns.includes('spouse_ids')) {
+        await connection.execute("ALTER TABLE persons ADD COLUMN spouse_ids TEXT NOT NULL DEFAULT '[]'");
+        if (columns.includes('spouse_id')) {
+          await connection.run("UPDATE persons SET spouse_ids = CASE WHEN spouse_id IS NULL OR spouse_id = '' THEN '[]' ELSE json_array(spouse_id) END");
+        }
+      }
+    } catch (error) {
+      console.warn('Multi-pasangan migration skipped:', error);
+    }
 
     // Seed a small starter family on a fresh installation so the chart is
     // immediately useful. Existing databases are left untouched.
@@ -224,6 +238,7 @@ export function mapPersonRow(row: any): Person {
     fatherId: row.father_id,
     motherId: row.mother_id,
     spouseId: row.spouse_id,
+    spouseIds: JSON.parse(row.spouse_ids || (row.spouse_id ? `["${row.spouse_id}"]` : '[]')),
     childIds: JSON.parse(row.child_ids || '[]'),
     generation: row.generation,
     createdAt: row.created_at,

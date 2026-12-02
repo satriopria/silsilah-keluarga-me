@@ -22,8 +22,8 @@ export async function createPerson(data: Omit<Person, 'id' | 'createdAt' | 'upda
   const timestamp = now();
 
   await db.run(
-    `INSERT INTO persons (id, name, nickname, gender, birth_date, death_date, birth_place, death_place, is_alive, bio, photo_path, father_id, mother_id, spouse_id, child_ids, generation, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO persons (id, name, nickname, gender, birth_date, death_date, birth_place, death_place, is_alive, bio, photo_path, father_id, mother_id, spouse_id, spouse_ids, child_ids, generation, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       data.name,
@@ -39,6 +39,7 @@ export async function createPerson(data: Omit<Person, 'id' | 'createdAt' | 'upda
       data.fatherId || null,
       data.motherId || null,
       data.spouseId || null,
+      JSON.stringify(data.spouseIds || (data.spouseId ? [data.spouseId] : [])),
       JSON.stringify(data.childIds),
       data.generation,
       timestamp,
@@ -62,7 +63,7 @@ export async function updatePerson(id: string, data: Partial<Person>): Promise<P
   await db.run(
     `UPDATE persons SET
       name = ?, nickname = ?, gender = ?, birth_date = ?, death_date = ?, birth_place = ?, death_place = ?, is_alive = ?,
-      bio = ?, photo_path = ?, father_id = ?, mother_id = ?, spouse_id = ?, child_ids = ?,
+      bio = ?, photo_path = ?, father_id = ?, mother_id = ?, spouse_id = ?, spouse_ids = ?, child_ids = ?,
       generation = ?, updated_at = ?
      WHERE id = ?`,
     [
@@ -79,6 +80,7 @@ export async function updatePerson(id: string, data: Partial<Person>): Promise<P
       updated.fatherId || null,
       updated.motherId || null,
       updated.spouseId || null,
+      JSON.stringify(updated.spouseIds || (updated.spouseId ? [updated.spouseId] : [])),
       JSON.stringify(updated.childIds),
       updated.generation,
       updated.updatedAt,
@@ -149,10 +151,11 @@ async function updateFamilyLinks(
 }
 
 export async function getSpouses(personId: string): Promise<Person[]> {
-  const person = await getPerson(personId);
-  if (!person || !person.spouseId) return [];
-  const spouse = await getPerson(person.spouseId);
-  return spouse ? [spouse] : [];
+  const db = await initDatabase();
+  const result = await db.query('SELECT * FROM marriages WHERE husband_id = ? OR wife_id = ?', [personId, personId]);
+  const ids = (result.values || []).map((row: any) => row.husband_id === personId ? row.wife_id : row.husband_id);
+  const spouses = await Promise.all([...new Set(ids)].map(id => getPerson(id)));
+  return spouses.filter((p): p is Person => !!p);
 }
 
 export async function getChildren(personId: string): Promise<Person[]> {
@@ -266,6 +269,24 @@ export async function createMarriage(data: Omit<Marriage, 'id' | 'createdAt'>): 
   }
 
   return { ...data, id, createdAt: timestamp };
+}
+
+export async function updateMarriage(id: string, data: Partial<Omit<Marriage, 'id' | 'createdAt'>>): Promise<Marriage | null> {
+  const db = await initDatabase();
+  const existing = await db.query('SELECT * FROM marriages WHERE id = ?', [id]);
+  if (!existing.values?.length) return null;
+  const current = mapMarriageRow(existing.values[0]);
+  const updated = { ...current, ...data };
+  await db.run(
+    `UPDATE marriages SET marriage_date = ?, marriage_place = ?, divorce_date = ? WHERE id = ?`,
+    [updated.marriageDate || null, updated.marriagePlace || null, updated.divorceDate || null, id]
+  );
+  return updated;
+}
+
+export async function deleteMarriage(id: string): Promise<void> {
+  const db = await initDatabase();
+  await db.run('DELETE FROM marriages WHERE id = ?', [id]);
 }
 
 export async function getMarriagesByPerson(personId: string): Promise<Marriage[]> {

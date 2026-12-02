@@ -1,380 +1,52 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFamilyStore } from '../store/useFamilyStore';
-import { pickImage, validateImageFile, savePhoto } from '../utils/fileStorage';
-import { getAllPersons } from '../db/repository';
-import type { Person } from '../db/database';
+import { pickImage, validateImageFile, savePhoto, getPhotoUrl } from '../utils/fileStorage';
+import { getMarriagesByPerson, createMarriage, updateMarriage, deleteMarriage } from '../db/repository';
+import type { Person, Marriage } from '../db/database';
+import './PersonForm.css';
 
 type Gender = 'male' | 'female';
+interface FormData { name:string; nickname:string; gender:Gender; birthDate:string; deathDate:string; birthPlace:string; deathPlace:string; isAlive:boolean; bio:string; photoPath:string; fatherId:string; motherId:string; childIds:string[]; generation:number; }
+interface Props { person?: Person|null; onClose:()=>void; onSuccess:()=>void; }
+const EMPTY:FormData={name:'',nickname:'',gender:'male',birthDate:'',deathDate:'',birthPlace:'',deathPlace:'',isAlive:true,bio:'',photoPath:'',fatherId:'',motherId:'',childIds:[],generation:0};
+const norm=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const label=(p:Person)=>`${p.name}${p.birthDate?` (${p.birthDate.slice(0,4)})`:''}`;
+const newId=()=>typeof crypto!=='undefined'&&'randomUUID' in crypto?crypto.randomUUID():`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const today=()=>new Date().toISOString().slice(0,10);
+function PersonSelect({id,value,onChange,options,empty}:{id:string;value:string;onChange:(v:string)=>void;options:Person[];empty:string}){return <select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">{empty}</option>{options.map(p=><option key={p.id} value={p.id}>{label(p)}</option>)}</select>}
+function ChildPicker({options,value,onChange}:{options:Person[];value:string[];onChange:(ids:string[])=>void}){const[q,setQ]=useState('');const byId=useMemo(()=>new Map(options.map(p=>[p.id,p])),[options]);const shown=useMemo(()=>{const n=norm(q.trim());return options.filter(p=>!value.includes(p.id)&&(!n||norm(p.name).includes(n))).slice(0,30)},[options,value,q]);return <div className="anak">{value.length>0&&<ul className="anak-chip">{value.map(id=>byId.get(id)&&<li key={id}><button type="button" onClick={()=>onChange(value.filter(v=>v!==id))}>{byId.get(id)!.name}<span>×</span></button></li>)}</ul>}<input type="search" placeholder={`Cari di ${options.length} anggota`} value={q} onChange={e=>setQ(e.target.value)}/><ul className="anak-daftar">{shown.map(p=><li key={p.id}><button type="button" onClick={()=>onChange([...value,p.id])}><span className={`titik ${p.gender==='male'?'l':'p'}`}/>{label(p)}<span className="plus">+</span></button></li>)}{!shown.length&&<li className="anak-kosong">{q?'Tidak ada nama yang cocok':'Tidak ada anggota lain'}</li>}</ul></div>}
 
-interface FormData {
-  name: string;
-  nickname: string;
-  gender: Gender;
-  birthDate: string;
-  deathDate: string;
-  birthPlace: string;
-  deathPlace: string;
-  isAlive: boolean;
-  bio: string;
-  photoPath: string;
-  fatherId: string;
-  motherId: string;
-  spouseId: string;
-  childIds: string[];
-  generation: number;
-}
-
-interface PersonFormProps {
-  person?: Person | null;
-  onClose: () => void;
-  onSuccess: () => void;
-}
-
-export function PersonForm({ person, onClose, onSuccess }: PersonFormProps) {
-  const { persons, addPerson, editPerson } = useFamilyStore();
-  const isEditing = !!person;
-
-  const [formData, setFormData] = useState<FormData>({
-    name: '',
-    nickname: '',
-    gender: 'male',
-    birthDate: '',
-    deathDate: '',
-    birthPlace: '',
-    deathPlace: '',
-    isAlive: true,
-    bio: '',
-    photoPath: '',
-    fatherId: '',
-    motherId: '',
-    spouseId: '',
-    childIds: [],
-    generation: 0
-  });
-
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (person) {
-      setFormData({
-        name: person.name,
-        nickname: person.nickname || '',
-        gender: person.gender,
-        birthDate: person.birthDate || '',
-        deathDate: person.deathDate || '',
-        birthPlace: person.birthPlace || '',
-        deathPlace: person.deathPlace || '',
-        isAlive: person.isAlive,
-        bio: person.bio || '',
-        photoPath: person.photoPath || '',
-        fatherId: person.fatherId || '',
-        motherId: person.motherId || '',
-        spouseId: person.spouseId || '',
-        childIds: person.childIds,
-        generation: person.generation
-      });
-      if (person.photoPath) {
-        setPhotoPreview(person.photoPath);
-      }
-    }
-  }, [person]);
-
-  const validateForm = (): boolean => {
-    const newErrors: Record<string, string> = {};
-    if (!formData.name.trim()) newErrors.name = 'Nama wajib diisi';
-    if (formData.birthDate && formData.deathDate && formData.birthDate > formData.deathDate) {
-      newErrors.deathDate = 'Tanggal wafat harus setelah tanggal lahir';
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const calculateGeneration = async (): Promise<number> => {
-    let gen = 0;
-    const allPersons = await getAllPersons();
-    
-    if (formData.fatherId) {
-      const father = allPersons.find(p => p.id === formData.fatherId);
-      if (father && father.generation >= 0) {
-        gen = Math.max(gen, father.generation + 1);
-      }
-    }
-    
-    if (formData.motherId) {
-      const mother = allPersons.find(p => p.id === formData.motherId);
-      if (mother && mother.generation >= 0) {
-        gen = Math.max(gen, mother.generation + 1);
-      }
-    }
-    
-    return gen;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validateForm()) return;
-
-    setIsSubmitting(true);
-    try {
-      const generation = await calculateGeneration();
-      const data = { ...formData, generation };
-
-      if (photoFile) {
-        const personId = person?.id || crypto.randomUUID();
-        data.photoPath = await savePhoto(photoFile, personId);
-      }
-
-      if (isEditing && person) {
-        await editPerson(person.id, data);
-      } else {
-        await addPerson(data);
-      }
-
-      onSuccess();
-      onClose();
-    } catch (error) {
-      setErrors({ submit: error instanceof Error ? error.message : 'Gagal menyimpan' });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handlePhotoPick = async () => {
-    const file = await pickImage();
-    if (!file) return;
-
-    const validation = validateImageFile(file);
-    if (!validation.valid) {
-      setErrors({ photo: validation.error || 'File tidak valid' });
-      return;
-    }
-
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
-    setErrors({});
-  };
-
-  const removePhoto = () => {
-    setPhotoFile(null);
-    setPhotoPreview(null);
-    setFormData(prev => ({ ...prev, photoPath: '' }));
-  };
-
-  const genderOptions: Array<{ value: Gender; label: string; icon: string }> = [
-    { value: 'male', label: 'Laki-laki', icon: '♂' },
-    { value: 'female', label: 'Perempuan', icon: '♀' }
-  ];
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>{isEditing ? 'Edit Anggota Keluarga' : 'Tambah Anggota Keluarga'}</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="modal-body">
-          <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="name">Nama *</label>
-              <input
-                id="name"
-                type="text"
-                value={formData.name}
-                onChange={e => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                placeholder="Nama lengkap"
-                className={errors.name ? 'error' : ''}
-              />
-              {errors.name && <span className="error-text">{errors.name}</span>}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="nickname">Nama Panggilan</label>
-              <input
-                id="nickname"
-                type="text"
-                value={formData.nickname}
-                onChange={e => setFormData(prev => ({ ...prev, nickname: e.target.value }))}
-                placeholder="Panggilan akrab"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Jenis Kelamin *</label>
-              <div className="gender-selector">
-                {genderOptions.map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className={`gender-btn ${formData.gender === opt.value ? 'active' : ''} ${formData.gender === 'female' && opt.value === 'female' ? 'female-active' : ''}`}
-                    onClick={() => setFormData(prev => ({ ...prev, gender: opt.value }))}
-                  >
-                    <span>{opt.icon}</span> {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="birthDate">Tanggal Lahir</label>
-              <input
-                id="birthDate"
-                type="date"
-                max={new Date().toISOString().split('T')[0]}
-                value={formData.birthDate}
-                onChange={e => setFormData(prev => ({ ...prev, birthDate: e.target.value }))}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="birthPlace">Tempat Lahir</label>
-              <input
-                id="birthPlace"
-                type="text"
-                value={formData.birthPlace}
-                onChange={e => setFormData(prev => ({ ...prev, birthPlace: e.target.value }))}
-                placeholder="Kota/Desa, Provinsi"
-              />
-            </div>
-
-            <div className="form-group form-group-full">
-              <label>Status Kehidupan</label>
-              <div className="segmented-control">
-                <button type="button" className={formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: true }))}>Masih hidup</button>
-                <button type="button" className={!formData.isAlive ? 'active' : ''} onClick={() => setFormData(prev => ({ ...prev, isAlive: false }))}>Sudah meninggal</button>
-              </div>
-            </div>
-
-            {!formData.isAlive && <>
-            <div className="form-group">
-              <label htmlFor="deathDate">Tanggal Wafat</label>
-              <input
-                id="deathDate"
-                type="date"
-                max={new Date().toISOString().split('T')[0]}
-                value={formData.deathDate}
-                onChange={e => setFormData(prev => ({ ...prev, deathDate: e.target.value }))}
-                className={errors.deathDate ? 'error' : ''}
-              />
-              {errors.deathDate && <span className="error-text">{errors.deathDate}</span>}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="deathPlace">Tempat Wafat</label>
-              <input
-                id="deathPlace"
-                type="text"
-                value={formData.deathPlace}
-                onChange={e => setFormData(prev => ({ ...prev, deathPlace: e.target.value }))}
-                placeholder="Kota/Desa, Provinsi"
-              />
-            </div>
-            </>}
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="bio">Biografi / Catatan</label>
-            <textarea
-              id="bio"
-              rows={3}
-              value={formData.bio}
-              onChange={e => setFormData(prev => ({ ...prev, bio: e.target.value }))}
-              placeholder="Cerita hidup, pekerjaan, prestasi, dll."
-            />
-          </div>
-
-          <div className="form-group">
-            <label>Foto</label>
-            <div className="photo-upload">
-              {photoPreview ? (
-                <div className="photo-preview">
-                  <img src={photoPreview} alt="Preview" />
-                  <button type="button" className="btn-remove" onClick={removePhoto}>Hapus</button>
-                </div>
-              ) : (
-                <button type="button" className="btn-photo" onClick={handlePhotoPick}>
-                  📷 Pilih Foto
-                </button>
-              )}
-              {errors.photo && <span className="error-text">{errors.photo}</span>}
-            </div>
-          </div>
-
-          <section className="family-relations-section" aria-labelledby="family-relations-title">
-            <h3 id="family-relations-title">Hubungan Keluarga</h3>
-            <div className="form-grid">
-              <div className="form-group">
-                <label htmlFor="fatherId">Ayah</label>
-                <select
-                  id="fatherId"
-                  value={formData.fatherId}
-                  onChange={e => setFormData(prev => ({ ...prev, fatherId: e.target.value }))}
-                >
-                  <option value="">-- Pilih Ayah --</option>
-                  {persons.filter(p => p.gender === 'male').map(p => (
-                    <option key={p.id} value={p.id}>{p.name} {p.birthDate ? `(${p.birthDate.split('-')[0]})` : ''}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="motherId">Ibu</label>
-                <select
-                  id="motherId"
-                  value={formData.motherId}
-                  onChange={e => setFormData(prev => ({ ...prev, motherId: e.target.value }))}
-                >
-                  <option value="">-- Pilih Ibu --</option>
-                  {persons.filter(p => p.gender === 'female').map(p => (
-                    <option key={p.id} value={p.id}>{p.name} {p.birthDate ? `(${p.birthDate.split('-')[0]})` : ''}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="spouseId">Pasangan</label>
-                <select
-                  id="spouseId"
-                  value={formData.spouseId}
-                  onChange={e => setFormData(prev => ({ ...prev, spouseId: e.target.value }))}
-                >
-                  <option value="">-- Pilih Pasangan --</option>
-                  {persons.filter(p => p.id !== person?.id).map(p => (
-                    <option key={p.id} value={p.id}>{p.name} {p.birthDate ? `(${p.birthDate.split('-')[0]})` : ''}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label>Anak</label>
-                <div className="relation-picker">
-                  {persons.filter(p => p.id !== person?.id).map(p => (
-                    <label key={p.id} className="relation-option">
-                      <input type="checkbox" checked={formData.childIds.includes(p.id)} onChange={e => setFormData(prev => ({ ...prev, childIds: e.target.checked ? [...prev.childIds, p.id] : prev.childIds.filter(id => id !== p.id) }))} />
-                      <span>{p.name}</span>
-                    </label>
-                  ))}
-                  {!persons.some(p => p.id !== person?.id) && <small>Belum ada anggota lain</small>}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {errors.submit && <div className="error-banner">{errors.submit}</div>}
-
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={isSubmitting}>
-              Batal
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? 'Menyimpan...' : (isEditing ? 'Simpan Perubahan' : 'Tambah')}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
+export function PersonForm({person,onClose,onSuccess}:Props){
+ const {persons,addPerson,editPerson}=useFamilyStore(); const editing=!!person; const[form,setForm]=useState<FormData>(EMPTY); const[initial,setInitial]=useState<FormData>(EMPTY); const[marriages,setMarriages]=useState<Marriage[]>([]); const[photoPreview,setPhotoPreview]=useState<string|null>(null); const[photoFile,setPhotoFile]=useState<File|null>(null); const[errors,setErrors]=useState<Record<string,string>>({}); const[submitting,setSubmitting]=useState(false);
+ const set=<K extends keyof FormData>(k:K,v:FormData[K])=>setForm(x=>({...x,[k]:v}));
+ useEffect(()=>{if(!person)return;const loaded={...EMPTY,name:person.name,nickname:person.nickname||'',gender:person.gender,birthDate:person.birthDate||'',deathDate:person.deathDate||'',birthPlace:person.birthPlace||'',deathPlace:person.deathPlace||'',isAlive:person.isAlive,bio:person.bio||'',photoPath:person.photoPath||'',fatherId:person.fatherId||'',motherId:person.motherId||'',childIds:person.childIds||[],generation:person.generation};setForm(loaded);setInitial(loaded);getMarriagesByPerson(person.id).then(setMarriages);if(person.photoPath)getPhotoUrl(person.photoPath).then(setPhotoPreview).catch(()=>{});},[person]);
+ useEffect(()=>{const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=old}},[]);
+ const [marriageDraft, setMarriageDraft] = useState({ spouseId: '', marriageDate: '', marriagePlace: '', divorceDate: '' });
+ const dirty=JSON.stringify(form)!==JSON.stringify(initial)||!!photoFile;const close=()=>{if(!dirty||confirm('Buang perubahan yang belum disimpan?'))onClose()}; const others=useMemo(()=>persons.filter(p=>p.id!==person?.id).sort((a,b)=>a.name.localeCompare(b.name,'id')),[persons,person]); const fathers=others.filter(p=>p.gender==='male'&&!form.childIds.includes(p.id));const mothers=others.filter(p=>p.gender==='female'&&!form.childIds.includes(p.id));const children=others.filter(p=>p.id!==form.fatherId&&p.id!==form.motherId);
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!form.name.trim()){setErrors({name:'Nama wajib diisi'});return}setSubmitting(true);try{const data={...form,spouseIds:[],name:form.name.trim(),deathDate:form.isAlive?'':form.deathDate,deathPlace:form.isAlive?'':form.deathPlace,generation:Math.max(0,...[form.fatherId,form.motherId].map(id=>persons.find(p=>p.id===id)?.generation??-1).map(g=>g+1))};let id=person?.id;if(photoFile){id=id||newId();data.photoPath=await savePhoto(photoFile,id)}if(editing&&person)await editPerson(person.id,data);else await addPerson(data);onSuccess();onClose()}catch(err){setErrors({submit:err instanceof Error?err.message:'Gagal menyimpan'})}finally{setSubmitting(false)}};
+ const addMarriage = async () => {
+   if (!person || !marriageDraft.spouseId || marriageDraft.spouseId === person.id) return;
+   const spouse = persons.find(p => p.id === marriageDraft.spouseId);
+   if (!spouse) return;
+   const marriage = await createMarriage({
+     husbandId: person.gender === 'male' ? person.id : spouse.id,
+     wifeId: person.gender === 'female' ? person.id : spouse.id,
+     marriageDate: marriageDraft.marriageDate || undefined,
+     marriagePlace: marriageDraft.marriagePlace || undefined,
+     divorceDate: marriageDraft.divorceDate || undefined,
+   });
+   setMarriages(current => [...current, marriage]);
+   setMarriageDraft({ spouseId: '', marriageDate: '', marriagePlace: '', divorceDate: '' });
+ };
+ const setDivorce = async (marriage: Marriage, value: string) => {
+   const updated = await updateMarriage(marriage.id, { divorceDate: value || undefined });
+   if (updated) setMarriages(current => current.map(item => item.id === updated.id ? updated : item));
+ };
+ const removeMarriage = async (marriage: Marriage) => {
+   if (!confirm('Hapus hubungan pernikahan ini?')) return;
+   await deleteMarriage(marriage.id);
+   setMarriages(current => current.filter(item => item.id !== marriage.id));
+ };
+ const photo=async()=>{const f=await pickImage();if(!f)return;const check=validateImageFile(f);if(!check.valid){setErrors({photo:check.error||'Foto tidak valid'});return}setPhotoFile(f);setPhotoPreview(URL.createObjectURL(f))};const initials=form.name.trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()).join('');
+ return <div className="lembar-latar"><form className="lembar form" onSubmit={submit}><header className="form-kepala"><h2>{editing?'Ubah anggota':'Tambah anggota'}</h2><button type="button" className="form-tutup" onClick={close}>×</button></header><div className="form-badan"><div className="identitas"><div className="foto"><button type="button" className={`foto-bulat ${form.gender==='male'?'l':'p'}`} onClick={photo}>{photoPreview?<img src={photoPreview} alt=""/>:initials||'📷'}</button></div><div className="identitas-isi"><div className="bidang"><label>Nama lengkap</label><input value={form.name} onChange={e=>set('name',e.target.value)}/>{errors.name&&<span className="pesan">{errors.name}</span>}</div><div className="bidang"><label>Nama panggilan</label><input value={form.nickname} onChange={e=>set('nickname',e.target.value)}/></div></div></div><div className="dua"><div className="bidang"><span className="label">Jenis kelamin</span><div className="seg-form"><button type="button" className={form.gender==='male'?'aktif l':''} onClick={()=>set('gender','male')}>Laki-laki</button><button type="button" className={form.gender==='female'?'aktif p':''} onClick={()=>set('gender','female')}>Perempuan</button></div></div><div className="bidang"><span className="label">Status</span><div className="seg-form"><button type="button" className={form.isAlive?'aktif':''} onClick={()=>set('isAlive',true)}>Hidup</button><button type="button" className={!form.isAlive?'aktif':''} onClick={()=>set('isAlive',false)}>Wafat</button></div></div></div><div className="dua"><div className="bidang"><label>Tanggal lahir</label><input type="date" max={today()} value={form.birthDate} onChange={e=>set('birthDate',e.target.value)}/></div><div className="bidang"><label>Tempat lahir</label><input value={form.birthPlace} onChange={e=>set('birthPlace',e.target.value)}/></div></div>{!form.isAlive&&<div className="dua"><div className="bidang"><label>Tanggal wafat</label><input type="date" max={today()} value={form.deathDate} onChange={e=>set('deathDate',e.target.value)}/></div><div className="bidang"><label>Tempat wafat</label><input value={form.deathPlace} onChange={e=>set('deathPlace',e.target.value)}/></div></div>}<fieldset className="relasi"><legend>Hubungan keluarga</legend><div className="dua"><div className="bidang"><label>Ayah</label><PersonSelect id="father" value={form.fatherId} onChange={v=>set('fatherId',v)} options={fathers} empty="Tidak ada"/></div><div className="bidang"><label>Ibu</label><PersonSelect id="mother" value={form.motherId} onChange={v=>set('motherId',v)} options={mothers} empty="Tidak ada"/></div></div><div className="bidang"><span className="label">Anak</span><ChildPicker options={children} value={form.childIds} onChange={v=>set('childIds',v)}/></div><div className="bidang"><span className="label">Pasangan ({marriages.length})</span>{marriages.map(m=>{const spouseId=m.husbandId===person?.id?m.wifeId:m.husbandId;return <div className="pernikahan" key={m.id}><span>{persons.find(p=>p.id===spouseId)?.name || 'Tidak ditemukan'}</span><label><input type="checkbox" checked={!!m.divorceDate} onChange={e=>setDivorce(m,e.target.checked?today():'')} /> Cerai</label>{m.divorceDate&&<input type="date" value={m.divorceDate} onChange={e=>setDivorce(m,e.target.value)} />}<button type="button" onClick={()=>removeMarriage(m)}>Hapus</button></div>})}<div className="pernikahan-baru"><PersonSelect id="spouse" value={marriageDraft.spouseId} onChange={v=>setMarriageDraft(x=>({...x,spouseId:v}))} options={others.filter(p=>!marriages.some(m=>m.husbandId===p.id||m.wifeId===p.id))} empty="Pilih pasangan baru"/><div className="dua"><input type="date" value={marriageDraft.marriageDate} onChange={e=>setMarriageDraft(x=>({...x,marriageDate:e.target.value}))} /><input type="text" placeholder="Tempat menikah" value={marriageDraft.marriagePlace} onChange={e=>setMarriageDraft(x=>({...x,marriagePlace:e.target.value}))} /></div><label><input type="checkbox" checked={!!marriageDraft.divorceDate} onChange={e=>setMarriageDraft(x=>({...x,divorceDate:e.target.checked?today():''}))} /> Sudah cerai</label><button type="button" className="tombol" onClick={addMarriage} disabled={!marriageDraft.spouseId}>Tambah pasangan</button></div></div></fieldset><div className="bidang"><label>Catatan</label><textarea rows={3} value={form.bio} onChange={e=>set('bio',e.target.value)}/></div>{errors.submit&&<div className="galat">{errors.submit}</div>}</div><footer className="form-kaki"><button type="button" className="tombol" onClick={close}>Batal</button><button type="submit" className="tombol tombol--utama" disabled={submitting}>{submitting?'Menyimpan…':'Simpan'}</button></footer></form></div>;
 }
