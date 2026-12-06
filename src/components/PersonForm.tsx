@@ -14,7 +14,27 @@ const label=(p:Person)=>`${p.name}${p.birthDate?` (${p.birthDate.slice(0,4)})`:'
 const newId=()=>typeof crypto!=='undefined'&&'randomUUID' in crypto?crypto.randomUUID():`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const today=()=>new Date().toISOString().slice(0,10);
 function PersonSelect({id,value,onChange,options,empty}:{id:string;value:string;onChange:(v:string)=>void;options:Person[];empty:string}){return <select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">{empty}</option>{options.map(p=><option key={p.id} value={p.id}>{label(p)}</option>)}</select>}
-function ChildPicker({options,value,onChange}:{options:Person[];value:string[];onChange:(ids:string[])=>void}){const[q,setQ]=useState('');const byId=useMemo(()=>new Map(options.map(p=>[p.id,p])),[options]);const shown=useMemo(()=>{const n=norm(q.trim());return options.filter(p=>!value.includes(p.id)&&(!n||norm(p.name).includes(n))).slice(0,30)},[options,value,q]);return <div className="anak">{value.length>0&&<ul className="anak-chip">{value.map(id=>byId.get(id)&&<li key={id}><button type="button" onClick={()=>onChange(value.filter(v=>v!==id))}>{byId.get(id)!.name}<span>×</span></button></li>)}</ul><input type="search" placeholder={`Cari di ${options.length} anggota`} value={q} onChange={e=>setQ(e.target.value)}/><ul className="anak-daftar">{shown.map(p=><li key={p.id}><button type="button" onClick={()=>onChange([...value,p.id])}><span className={`titik ${p.gender==='male'?'l':'p'}`}/>{label(p)}<span className="plus">+</span></button></li>)}{!shown.length&&<li className="anak-kosong">{q?'Tidak ada nama yang cocok':'Tidak ada anggota lain'}</li>}</ul></div>}
+function ChildPicker({options,value,onChange}:{options:Person[];value:string[];onChange:(ids:string[])=>void}){const[q,setQ]=useState('');const byId=useMemo(()=>new Map(options.map(p=>[p.id,p])),[options]);const shown=useMemo(()=>{const n=norm(q.trim());return options.filter(p=>!value.includes(p.id)&&(!n||norm(p.name).includes(n))).slice(0,30)},[options,value,q]);return (
+    <div className="anak">
+      {value.length>0 && (
+        <ul className="anak-chip">
+          {value.map(id=>byId.get(id)&&(
+            <li key={id}>
+              <button type="button" onClick={()=>onChange(value.filter(v=>v!==id))}>
+                {byId.get(id)!.name}
+                <span>×</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input type="search" placeholder={`Cari di ${options.length} anggota`} value={q} onChange={e=>setQ(e.target.value)}/>
+      <ul className="anak-daftar">
+        {shown.map(p=><li key={p.id}><button type="button" onClick={()=>onChange([...value,p.id])}><span className={`titik ${p.gender==='male'?'l':'p'}`}/>{label(p)}<span className="plus">+</span></button></li>)}{!shown.length&&<li className="anak-kosong">{q?'Tidak ada nama yang cocok':'Tidak ada anggota lain'}</li>}
+      </ul>
+    </div>
+  )
+}
 
 export function PersonForm({person,onClose,onSuccess}:Props){
   const {persons,addPerson,editPerson}=useFamilyStore();
