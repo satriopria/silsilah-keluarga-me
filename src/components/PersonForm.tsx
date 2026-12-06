@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFamilyStore } from '../store/useFamilyStore';
 import { pickImage, validateImageFile, savePhoto, getPhotoUrl } from '../utils/fileStorage';
-import { getMarriagesByPerson, createMarriage, updateMarriage, deleteMarriage } from '../db/repository';
+import { getMarriagesByPerson, createMarriage, updateMarriage } from '../db/repository';
 import type { Person, Marriage } from '../db/database';
 import './PersonForm.css';
 
@@ -9,7 +9,6 @@ type Gender = 'male' | 'female';
 interface FormData { name:string; nickname:string; gender:Gender; birthDate:string; deathDate:string; birthPlace:string; deathPlace:string; isAlive:boolean; bio:string; photoPath:string; fatherId:string; motherId:string; childIds:string[]; generation:number; }
 interface Props { person?: Person|null; onClose:()=>void; onSuccess:()=>void; }
 const EMPTY:FormData={name:'',nickname:'',gender:'male',birthDate:'',deathDate:'',birthPlace:'',deathPlace:'',isAlive:true,bio:'',photoPath:'',fatherId:'',motherId:'',childIds:[],generation:0};
-const norm=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const label=(p:Person)=>`${p.name}${p.birthDate?` (${p.birthDate.slice(0,4)})`:''}`;
 const newId=()=>typeof crypto!=='undefined'&&'randomUUID' in crypto?crypto.randomUUID():`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const today=()=>new Date().toISOString().slice(0,10);
