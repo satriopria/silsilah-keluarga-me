@@ -64,21 +64,27 @@ export async function saveBackupToFile(): Promise<string> {
     URL.revokeObjectURL(url);
     return fileName;
   } else {
-    const filePath = `${Directory.Documents}/${fileName}`;
-    await Filesystem.writeFile({
-      path: filePath,
-      data: json,
-      directory: Directory.Documents,
-      encoding: Encoding.UTF8
-    });
-    
+    // `path` hanya nama file: folder induk sudah ditentukan oleh `directory`.
+    // (Dulu path berisi "DOCUMENTS/nama.json" sehingga muncul galat "Parent folder doesn't exist".)
+    let written;
+    try {
+      written = await Filesystem.writeFile({
+        path: fileName, data: json, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true,
+      });
+    } catch {
+      // Izin Documents ditolak/tidak tersedia: tulis ke cache, pengguna tetap bisa menyimpan lewat menu bagikan.
+      written = await Filesystem.writeFile({
+        path: fileName, data: json, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true,
+      });
+    }
+
     await Share.share({
       title: 'Backup Silsilah Keluarga',
-      text: `Backup otomatis tanggal ${new Date().toLocaleDateString('id-ID')}`,
-      files: [filePath], // Use the actual file path instead of just filename
-      dialogTitle: 'Simpan atau bagikan backup'
+      text: `Backup tanggal ${new Date().toLocaleDateString('id-ID')}`,
+      files: [written.uri], // Share butuh URI hasil tulis, bukan path buatan sendiri
+      dialogTitle: 'Simpan atau bagikan backup',
     });
-    
+
     return fileName;
   }
 }
