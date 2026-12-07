@@ -57,7 +57,7 @@ function buildRels(persons: Person[]) {
   });
   persons.forEach(p => {
     (p.childIds ?? []).forEach(childId => linkParent(p.id, childId));
-    linkSpouse(p.id, p.spouseId);
+    (p.spouseIds?.length ? p.spouseIds : [p.spouseId]).forEach(spouseId => linkSpouse(p.id, spouseId));
   });
   // Dua orang tua dari anak yang sama dianggap pasangan, agar keduanya tampil.
   rels.forEach(r => {

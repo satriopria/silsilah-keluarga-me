@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Person } from '../db/database';
-import { getAllPersons, getPerson, createPerson, updatePerson, deletePerson, searchPersons, getSpouses, getChildren, getParents, getSiblings, getGenerationStats } from '../db/repository';
+import { getAllPersons, getPerson, createPerson, type PersonInput, updatePerson, deletePerson, searchPersons, getSpouses, getChildren, getParents, getSiblings, getGenerationStats } from '../db/repository';
 
 interface FamilyState {
   persons: Person[];
@@ -16,7 +16,8 @@ interface FamilyState {
 
   loadAll: () => Promise<void>;
   loadPerson: (id: string) => Promise<Person | null>;
-  addPerson: (data: Omit<Person, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Person>;
+  addPerson: (data: PersonInput) => Promise<Person>;
+  /** Melempar galat bila gagal (mis. RelationError), agar pemanggil tidak menutup form begitu saja. */
   editPerson: (id: string, data: Partial<Person>) => Promise<Person | null>;
   removePerson: (id: string) => Promise<void>;
   search: (query: string) => Promise<void>;
@@ -63,14 +64,15 @@ export const useFamilyStore = create<FamilyState>()(
         }
       },
 
+      // Satu tulisan bisa mengubah banyak baris (anak, pasangan, generasi), jadi muat ulang semuanya.
       addPerson: async (data) => {
         set({ isLoading: true, error: null });
         try {
           const person = await createPerson(data);
-          set((state) => ({ persons: [...state.persons, person], isLoading: false }));
+          set({ persons: await getAllPersons(), isLoading: false });
           return person;
         } catch (error) {
-          set({ error: error instanceof Error ? error.message : 'Gagal menambah person', isLoading: false });
+          set({ error: error instanceof Error ? error.message : 'Gagal menambah anggota', isLoading: false });
           throw error;
         }
       },
@@ -79,16 +81,11 @@ export const useFamilyStore = create<FamilyState>()(
         set({ isLoading: true, error: null });
         try {
           const person = await updatePerson(id, data);
-          if (person) {
-            set((state) => ({
-              persons: state.persons.map(p => p.id === id ? person : p),
-              isLoading: false
-            }));
-          }
+          set({ persons: await getAllPersons(), isLoading: false });
           return person;
         } catch (error) {
-          set({ error: error instanceof Error ? error.message : 'Gagal mengedit person', isLoading: false });
-          return null;
+          set({ error: error instanceof Error ? error.message : 'Gagal mengubah anggota', isLoading: false });
+          throw error;
         }
       },
 
@@ -97,12 +94,12 @@ export const useFamilyStore = create<FamilyState>()(
         try {
           await deletePerson(id);
           set((state) => ({
-            persons: state.persons.filter(p => p.id !== id),
             currentPersonId: state.currentPersonId === id ? null : state.currentPersonId,
-            isLoading: false
           }));
+          set({ persons: await getAllPersons(), isLoading: false });
         } catch (error) {
-          set({ error: error instanceof Error ? error.message : 'Gagal menghapus person', isLoading: false });
+          set({ error: error instanceof Error ? error.message : 'Gagal menghapus anggota', isLoading: false });
+          throw error;
         }
       },
 
