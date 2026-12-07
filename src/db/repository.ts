@@ -1,7 +1,23 @@
-import { initDatabase, mapPersonRow, mapMarriageRow, type Person, type Marriage, type MediaFile } from './database';
+import type { capSQLiteSet } from '@capacitor-community/sqlite';
+import {
+  initDatabase, mapPersonRow, mapMarriageRow,
+  INSERT_PERSON_SQL, UPDATE_PERSON_SQL, personInsertValues, personUpdateValues,
+  type Person, type Marriage, type MediaFile,
+} from './database';
+import { planSave, planDelete, planSettleAll, cleanText, RelationError, type SavePlan } from './familyRules';
 import { v4 as uuidv4 } from 'uuid';
 
+export { RelationError };
+
 const now = () => new Date().toISOString();
+
+/**
+ * Data masukan untuk anggota baru. Yang diturunkan (child_ids, generation, spouse_id)
+ * tidak perlu dan tidak dipercaya: dihitung dari father/mother/spouseIds.
+ * `id` boleh diisi pemanggil (mis. agar foto dan orangnya memakai ID yang sama).
+ */
+export type PersonInput = Omit<Person, 'id' | 'createdAt' | 'updatedAt' | 'spouseIds' | 'childIds' | 'generation' | 'spouseId'>
+  & Partial<Pick<Person, 'id' | 'spouseIds' | 'childIds' | 'spouseId'>>;
 
 export async function getAllPersons(): Promise<Person[]> {
   const db = await initDatabase();
@@ -16,157 +32,68 @@ export async function getPerson(id: string): Promise<Person | null> {
   return mapPersonRow(result.values[0]);
 }
 
-export async function createPerson(data: Omit<Person, 'id' | 'createdAt' | 'updatedAt'>): Promise<Person> {
+/**
+ * Tulis seluruh rencana dalam SATU transaksi: berhasil semua atau tidak ada yang berubah.
+ * Urutan penting untuk foreign key: tambah, ubah, lalu hapus (dependen dulu, orangnya terakhir).
+ */
+async function commit(plan: SavePlan): Promise<void> {
+  const set: capSQLiteSet[] = [];
+  for (const p of plan.inserts) set.push({ statement: INSERT_PERSON_SQL, values: personInsertValues(p) });
+  for (const p of plan.updates) set.push({ statement: UPDATE_PERSON_SQL, values: personUpdateValues(p) });
+  for (const id of plan.deletes) {
+    set.push({ statement: 'DELETE FROM media_files WHERE person_id = ?', values: [id] });
+    set.push({ statement: 'DELETE FROM marriages WHERE husband_id = ? OR wife_id = ?', values: [id, id] });
+    set.push({ statement: 'DELETE FROM persons WHERE id = ?', values: [id] });
+  }
+  if (!set.length) return;
   const db = await initDatabase();
-  const id = uuidv4();
-  const timestamp = now();
+  await db.executeSet(set, true);
+}
 
-  await db.run(
-    `INSERT INTO persons (id, name, nickname, gender, birth_date, death_date, birth_place, death_place, is_alive, bio, photo_path, father_id, mother_id, spouse_id, spouse_ids, child_ids, generation, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      id,
-      data.name,
-      data.nickname || null,
-      data.gender,
-      data.birthDate || null,
-      data.deathDate || null,
-      data.birthPlace || null,
-      data.deathPlace || null,
-      data.isAlive ? 1 : 0,
-      data.bio || null,
-      data.photoPath || null,
-      data.fatherId || null,
-      data.motherId || null,
-      data.spouseId || null,
-      JSON.stringify(data.spouseIds || (data.spouseId ? [data.spouseId] : [])),
-      JSON.stringify(data.childIds),
-      data.generation,
-      timestamp,
-      timestamp
-    ]
-  );
-
-  await updateFamilyLinks(id, data.fatherId, data.motherId, data.spouseId, data.childIds);
-  await recalculateGenerations();
-
-  return { ...data, id, createdAt: timestamp, updatedAt: timestamp };
+export async function createPerson(data: PersonInput): Promise<Person> {
+  const all = await getAllPersons();
+  const id = cleanText(data.id) ?? uuidv4();
+  const plan = planSave(all, data, { id, isNew: true, now: now() });
+  await commit(plan);
+  return plan.result!;
 }
 
 export async function updatePerson(id: string, data: Partial<Person>): Promise<Person | null> {
-  const db = await initDatabase();
-  const existing = await getPerson(id);
-  if (!existing) return null;
-
-  const updated = { ...existing, ...data, updatedAt: now() };
-
-  await db.run(
-    `UPDATE persons SET
-      name = ?, nickname = ?, gender = ?, birth_date = ?, death_date = ?, birth_place = ?, death_place = ?, is_alive = ?,
-      bio = ?, photo_path = ?, father_id = ?, mother_id = ?, spouse_id = ?, spouse_ids = ?, child_ids = ?,
-      generation = ?, updated_at = ?
-     WHERE id = ?`,
-    [
-      updated.name,
-      updated.nickname || null,
-      updated.gender,
-      updated.birthDate || null,
-      updated.deathDate || null,
-      updated.birthPlace || null,
-      updated.deathPlace || null,
-      updated.isAlive ? 1 : 0,
-      updated.bio || null,
-      updated.photoPath || null,
-      updated.fatherId || null,
-      updated.motherId || null,
-      updated.spouseId || null,
-      JSON.stringify(updated.spouseIds || (updated.spouseId ? [updated.spouseId] : [])),
-      JSON.stringify(updated.childIds),
-      updated.generation,
-      updated.updatedAt,
-      id
-    ]
-  );
-
-  await updateFamilyLinks(id, updated.fatherId, updated.motherId, updated.spouseId, updated.childIds);
-  await recalculateGenerations();
-
-  return (await getPerson(id)) || updated;
+  const all = await getAllPersons();
+  if (!all.some(p => p.id === id)) return null;
+  const plan = planSave(all, data, { id, isNew: false, now: now() });
+  await commit(plan);
+  return plan.result;
 }
 
 export async function deletePerson(id: string): Promise<void> {
-  const db = await initDatabase();
-  await db.run('DELETE FROM persons WHERE id = ?', [id]);
-  await db.run('DELETE FROM marriages WHERE husband_id = ? OR wife_id = ?', [id, id]);
-  await db.run('DELETE FROM media_files WHERE person_id = ?', [id]);
+  const all = await getAllPersons();
+  await commit(planDelete(all, id, now()));
 }
 
-async function updateFamilyLinks(
-  personId: string,
-  fatherId?: string | null,
-  motherId?: string | null,
-  spouseId?: string | null,
-  childIds: string[] = []
-): Promise<void> {
-  const db = await initDatabase();
-
-  if (fatherId) {
-    const father = await getPerson(fatherId);
-    if (father && !father.childIds.includes(personId)) {
-      const newChildIds = [...father.childIds, personId];
-      await db.run('UPDATE persons SET child_ids = ?, updated_at = ? WHERE id = ?', [JSON.stringify(newChildIds), now(), fatherId]);
-    }
-  }
-
-  if (motherId) {
-    const mother = await getPerson(motherId);
-    if (mother && !mother.childIds.includes(personId)) {
-      const newChildIds = [...mother.childIds, personId];
-      await db.run('UPDATE persons SET child_ids = ?, updated_at = ? WHERE id = ?', [JSON.stringify(newChildIds), now(), motherId]);
-    }
-  }
-
-  if (spouseId) {
-    const spouse = await getPerson(spouseId);
-    if (spouse && spouse.spouseId !== personId) {
-      await db.run('UPDATE persons SET spouse_id = ?, updated_at = ? WHERE id = ?', [personId, now(), spouseId]);
-    }
-  }
-
-  for (const childId of childIds) {
-    const child = await getPerson(childId);
-    if (child) {
-      const updates: string[] = [];
-      const params: any[] = [];
-      if (!child.fatherId && personId) {
-        updates.push('father_id = ?');
-        params.push(personId);
-      }
-      if (updates.length > 0) {
-        params.push(now(), childId);
-        await db.run(`UPDATE persons SET ${updates.join(', ')}, updated_at = ? WHERE id = ?`, params);
-      }
-    }
-  }
+/** Hitung ulang generasi, daftar anak, dan pasangan utama dari data dasar. Aman dijalankan berulang. */
+export async function recalculateGenerations(): Promise<void> {
+  await commit(planSettleAll(await getAllPersons(), now()));
 }
 
 export async function getSpouses(personId: string): Promise<Person[]> {
   const db = await initDatabase();
+  const person = await getPerson(personId);
+  if (!person) return [];
   const result = await db.query('SELECT * FROM marriages WHERE husband_id = ? OR wife_id = ?', [personId, personId]);
-  const ids = (result.values || []).map((row: any) => row.husband_id === personId ? row.wife_id : row.husband_id);
-  const spouses = await Promise.all([...new Set(ids)].map(id => getPerson(id)));
+  const fromMarriages = (result.values || []).map((row: any) => row.husband_id === personId ? row.wife_id : row.husband_id);
+  const ids = [...new Set<string>([...person.spouseIds, ...fromMarriages])];
+  const spouses = await Promise.all(ids.map(id => getPerson(id)));
   return spouses.filter((p): p is Person => !!p);
 }
 
 export async function getChildren(personId: string): Promise<Person[]> {
-  const person = await getPerson(personId);
-  if (!person) return [];
-  const children: Person[] = [];
-  for (const childId of person.childIds) {
-    const child = await getPerson(childId);
-    if (child) children.push(child);
-  }
-  return children;
+  const db = await initDatabase();
+  const result = await db.query(
+    'SELECT * FROM persons WHERE father_id = ? OR mother_id = ? ORDER BY birth_date, name',
+    [personId, personId]
+  );
+  return result.values?.map(mapPersonRow) || [];
 }
 
 export async function getParents(personId: string): Promise<{ father?: Person; mother?: Person }> {
@@ -180,22 +107,15 @@ export async function getParents(personId: string): Promise<{ father?: Person; m
 
 export async function getSiblings(personId: string): Promise<Person[]> {
   const person = await getPerson(personId);
-  if (!person) return [];
-  const siblings: Person[] = [];
-
-  if (person.fatherId) {
-    const father = await getPerson(person.fatherId);
-    if (father) {
-      for (const childId of father.childIds) {
-        if (childId !== personId) {
-          const child = await getPerson(childId);
-          if (child) siblings.push(child);
-        }
-      }
-    }
-  }
-
-  return siblings;
+  if (!person || (!person.fatherId && !person.motherId)) return [];
+  const db = await initDatabase();
+  const result = await db.query(
+    `SELECT * FROM persons WHERE id != ?
+       AND ((father_id IS NOT NULL AND father_id = ?) OR (mother_id IS NOT NULL AND mother_id = ?))
+     ORDER BY birth_date, name`,
+    [personId, person.fatherId ?? null, person.motherId ?? null]
+  );
+  return result.values?.map(mapPersonRow) || [];
 }
 
 export async function searchPersons(query: string): Promise<Person[]> {
@@ -205,39 +125,6 @@ export async function searchPersons(query: string): Promise<Person[]> {
     [`%${query}%`]
   );
   return result.values?.map(mapPersonRow) || [];
-}
-
-/** Recalculate every person's generation from their parent links.
- * Root people (without parents) are generation 0; descendants are one level below
- * their deepest known parent. Repeating until stable also handles edits to links.
- */
-export async function recalculateGenerations(): Promise<void> {
-  const db = await initDatabase();
-  const persons = await getAllPersons();
-  const byId = new Map(persons.map(person => [person.id, person]));
-  const generations = new Map<string, number>();
-
-  const calculate = (id: string, visiting = new Set<string>()): number => {
-    if (generations.has(id)) return generations.get(id)!;
-    const person = byId.get(id);
-    if (!person || visiting.has(id)) return 0;
-    const nextVisiting = new Set(visiting).add(id);
-    const parentIds = [person.fatherId, person.motherId].filter(Boolean) as string[];
-    const parentGenerations = parentIds
-      .filter(parentId => byId.has(parentId))
-      .map(parentId => calculate(parentId, nextVisiting));
-    const generation = parentGenerations.length ? Math.max(...parentGenerations) + 1 : 0;
-    generations.set(id, generation);
-    return generation;
-  };
-
-  for (const person of persons) calculate(person.id);
-  for (const person of persons) {
-    const generation = generations.get(person.id) ?? 0;
-    if (person.generation !== generation) {
-      await db.run('UPDATE persons SET generation = ?, updated_at = ? WHERE id = ?', [generation, now(), person.id]);
-    }
-  }
 }
 
 export async function getGenerationStats(): Promise<{ generation: number; count: number }[]> {
@@ -250,6 +137,10 @@ export async function getGenerationStats(): Promise<{ generation: number; count:
 
 export async function createMarriage(data: Omit<Marriage, 'id' | 'createdAt'>): Promise<Marriage> {
   const db = await initDatabase();
+  if (data.husbandId === data.wifeId) throw new RelationError('Suami dan istri tidak boleh orang yang sama.');
+  if (!(await getPerson(data.husbandId)) || !(await getPerson(data.wifeId))) {
+    throw new RelationError('Suami atau istri tidak ditemukan.');
+  }
   const id = uuidv4();
   const timestamp = now();
 
@@ -261,11 +152,8 @@ export async function createMarriage(data: Omit<Marriage, 'id' | 'createdAt'>): 
 
   const husband = await getPerson(data.husbandId);
   const wife = await getPerson(data.wifeId);
-  if (husband && husband.spouseId !== data.wifeId) {
-    await updatePerson(data.husbandId, { spouseId: data.wifeId });
-  }
-  if (wife && wife.spouseId !== data.husbandId) {
-    await updatePerson(data.wifeId, { spouseId: data.husbandId });
+  if (husband && wife) {
+    await updatePerson(husband.id, { spouseIds: [...new Set([...husband.spouseIds, wife.id])] });
   }
 
   return { ...data, id, createdAt: timestamp };

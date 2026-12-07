@@ -1,4 +1,4 @@
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 
 const PHOTOS_DIR = 'family_photos';
@@ -34,7 +34,8 @@ export async function savePhoto(file: File, personId: string): Promise<string> {
     path: `${PHOTOS_DIR}/${fileName}`,
     data: base64,
     directory: Directory.Data,
-    encoding: Encoding.UTF8,
+    // Tanpa `encoding`, Capacitor menganggap data sebagai base64 dan menulis berkas biner.
+    // Dengan Encoding.UTF8 yang tertulis adalah teks base64-nya, sehingga foto tidak bisa dibaca.
     recursive: true
   });
 

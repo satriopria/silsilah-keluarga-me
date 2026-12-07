@@ -1,5 +1,7 @@
 import { getAllPersons, getMarriagesByPerson, getMediaFiles } from './repository';
-import { type Person, type Marriage } from './database';
+import { INSERT_PERSON_SQL, personInsertValues, type Person, type Marriage } from './database';
+import { normalizeBackupPersons } from './familyRules';
+import type { capSQLiteSet } from '@capacitor-community/sqlite';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
@@ -81,7 +83,28 @@ export async function saveBackupToFile(): Promise<string> {
   }
 }
 
-export async function importFromJson(jsonString: string): Promise<{ success: boolean; message: string; stats?: { persons: number; marriages: number; mediaFiles: number } }> {
+type ImportResult = { success: boolean; message: string; stats?: { persons: number; marriages: number; mediaFiles: number } };
+
+/** Periksa satu baris dari file cadangan; isi nilai yang tidak ada di cadangan versi lama. */
+function coercePerson(raw: any, index: number, now: string): Person {
+  if (!raw || typeof raw.id !== 'string' || !raw.id.trim()) throw new Error(`Anggota ke-${index + 1} tidak punya ID.`);
+  if (typeof raw.name !== 'string' || !raw.name.trim()) throw new Error(`Anggota ke-${index + 1} tidak punya nama.`);
+  if (raw.gender !== 'male' && raw.gender !== 'female') throw new Error(`${raw.name}: jenis kelamin tidak valid.`);
+  const spouseIds: string[] = Array.isArray(raw.spouseIds) ? raw.spouseIds : raw.spouseId ? [raw.spouseId] : [];
+  return {
+    id: raw.id, name: raw.name.trim(), gender: raw.gender,
+    nickname: raw.nickname || undefined,
+    birthDate: raw.birthDate || undefined, deathDate: raw.deathDate || undefined,
+    birthPlace: raw.birthPlace || undefined, deathPlace: raw.deathPlace || undefined,
+    isAlive: typeof raw.isAlive === 'boolean' ? raw.isAlive : !raw.deathDate,
+    bio: raw.bio || undefined, photoPath: raw.photoPath || undefined,
+    fatherId: raw.fatherId || undefined, motherId: raw.motherId || undefined,
+    spouseIds, childIds: [], generation: 0,
+    createdAt: raw.createdAt || now, updatedAt: raw.updatedAt || now,
+  };
+}
+
+export async function importFromJson(jsonString: string): Promise<ImportResult> {
   try {
     const backup = JSON.parse(jsonString) as BackupData;
 
@@ -89,62 +112,40 @@ export async function importFromJson(jsonString: string): Promise<{ success: boo
       return { success: false, message: 'Format backup tidak valid: data persons tidak ditemukan' };
     }
 
+    // Semua pemeriksaan dilakukan SEBELUM data lama disentuh.
+    const now = new Date().toISOString();
+    const { persons, repairs } = normalizeBackupPersons(backup.persons.map((p, i) => coercePerson(p, i, now)));
+    const known = new Set(persons.map(p => p.id));
+    const marriages = (backup.marriages || []).filter(m => known.has(m.husbandId) && known.has(m.wifeId));
+    const mediaFiles = (backup.mediaFiles || []).filter(m => known.has(m.personId));
+
+    const set: capSQLiteSet[] = [
+      { statement: 'DELETE FROM media_files' },
+      { statement: 'DELETE FROM marriages' },
+      { statement: 'DELETE FROM persons' },
+      // persons sudah terurut: orang tua lebih dulu daripada anak
+      ...persons.map(p => ({ statement: INSERT_PERSON_SQL, values: personInsertValues(p) })),
+      ...marriages.map(m => ({
+        statement: `INSERT INTO marriages (id, husband_id, wife_id, marriage_date, marriage_place, divorce_date, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        values: [m.id, m.husbandId, m.wifeId, m.marriageDate || null, m.marriagePlace || null, m.divorceDate || null, m.createdAt || now],
+      })),
+      ...mediaFiles.map(m => ({
+        statement: `INSERT INTO media_files (id, person_id, file_name, file_path, mime_type, size, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        values: [m.id, m.personId, m.fileName, m.filePath, m.mimeType, m.size, m.createdAt || now],
+      })),
+    ];
+
     const { initDatabase } = await import('./database');
     const db = await initDatabase();
-
-    await db.run('DELETE FROM media_files');
-    await db.run('DELETE FROM marriages');
-    await db.run('DELETE FROM persons');
-
-    for (const person of backup.persons) {
-      await db.run(
-        `INSERT INTO persons (id, name, gender, birth_date, death_date, birth_place, death_place, bio, photo_path, father_id, mother_id, spouse_id, child_ids, generation, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          person.id,
-          person.name,
-          person.gender,
-          person.birthDate || null,
-          person.deathDate || null,
-          person.birthPlace || null,
-          person.deathPlace || null,
-          person.bio || null,
-          person.photoPath || null,
-          person.fatherId || null,
-          person.motherId || null,
-          person.spouseId || null,
-          JSON.stringify(person.childIds),
-          person.generation,
-          person.createdAt,
-          person.updatedAt
-        ]
-      );
-    }
-
-    for (const marriage of backup.marriages || []) {
-      await db.run(
-        `INSERT INTO marriages (id, husband_id, wife_id, marriage_date, marriage_place, divorce_date, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [marriage.id, marriage.husbandId, marriage.wifeId, marriage.marriageDate || null, marriage.marriagePlace || null, marriage.divorceDate || null, marriage.createdAt]
-      );
-    }
-
-    for (const media of backup.mediaFiles || []) {
-      await db.run(
-        `INSERT INTO media_files (id, person_id, file_name, file_path, mime_type, size, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [media.id, media.personId, media.fileName, media.filePath, media.mimeType, media.size, media.createdAt]
-      );
-    }
+    // Satu transaksi: kalau satu baris gagal, data lama tetap utuh.
+    await db.executeSet(set, true);
 
     return {
       success: true,
-      message: 'Import berhasil',
-      stats: {
-        persons: backup.persons.length,
-        marriages: backup.marriages?.length || 0,
-        mediaFiles: backup.mediaFiles?.length || 0
-      }
+      message: repairs ? `Import berhasil (${repairs} rujukan rusak diperbaiki)` : 'Import berhasil',
+      stats: { persons: persons.length, marriages: marriages.length, mediaFiles: mediaFiles.length },
     };
   } catch (error) {
     return { success: false, message: `Import gagal: ${error instanceof Error ? error.message : 'Unknown error'}` };

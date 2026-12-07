@@ -107,6 +107,51 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_media_person ON media_files(person_id);
 `;
 
+/**
+ * Satu-satunya daftar kolom `persons`. INSERT dan UPDATE dibangun dari sini, sehingga
+ * jumlah placeholder dan nilai tidak mungkin lagi tidak cocok.
+ */
+const PERSON_COLUMNS = [
+  'id', 'name', 'nickname', 'gender', 'birth_date', 'death_date', 'birth_place', 'death_place',
+  'is_alive', 'bio', 'photo_path', 'father_id', 'mother_id', 'spouse_id', 'spouse_ids', 'child_ids',
+  'generation', 'created_at', 'updated_at',
+] as const;
+type PersonColumn = (typeof PERSON_COLUMNS)[number];
+
+export const INSERT_PERSON_SQL =
+  `INSERT INTO persons (${PERSON_COLUMNS.join(', ')}) VALUES (${PERSON_COLUMNS.map(() => '?').join(', ')})`;
+
+const UPDATABLE = PERSON_COLUMNS.filter(c => c !== 'id' && c !== 'created_at');
+export const UPDATE_PERSON_SQL = `UPDATE persons SET ${UPDATABLE.map(c => `${c} = ?`).join(', ')} WHERE id = ?`;
+
+/** Nilai untuk SQLite: teks kosong dan undefined selalu menjadi NULL, tidak pernah ''. */
+function personRow(p: Person): Record<PersonColumn, string | number | null> {
+  const t = (v?: string | null) => (v && v.trim() ? v : null);
+  return {
+    id: p.id,
+    name: p.name,
+    nickname: t(p.nickname),
+    gender: p.gender,
+    birth_date: t(p.birthDate),
+    death_date: t(p.deathDate),
+    birth_place: t(p.birthPlace),
+    death_place: t(p.deathPlace),
+    is_alive: p.isAlive ? 1 : 0,
+    bio: t(p.bio),
+    photo_path: t(p.photoPath),
+    father_id: t(p.fatherId),
+    mother_id: t(p.motherId),
+    spouse_id: t(p.spouseIds[0] ?? p.spouseId),
+    spouse_ids: JSON.stringify(p.spouseIds),
+    child_ids: JSON.stringify(p.childIds),
+    generation: p.generation,
+    created_at: p.createdAt,
+    updated_at: p.updatedAt,
+  };
+}
+export const personInsertValues = (p: Person) => PERSON_COLUMNS.map(c => personRow(p)[c]);
+export const personUpdateValues = (p: Person) => [...UPDATABLE.map(c => personRow(p)[c]), p.id];
+
 export function initDatabase(): Promise<SQLiteDBConnection> {
   if (db) return Promise.resolve(db);
   if (initPromise) return initPromise;
@@ -143,6 +188,9 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     }
 
     await connection.open();
+    // Foreign key harus aktif secara eksplisit (SQLite mematikannya secara bawaan).
+    // `false` = di luar transaksi, karena PRAGMA ini diabaikan di dalam transaksi.
+    await connection.execute('PRAGMA foreign_keys = ON;', false);
     // Drop old tables to reset data as requested (one-time reset for schema change)
     try {
       // Check if schema needs reset (if spouse_ids exists but spouse_id doesn't)
@@ -174,34 +222,24 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     const personCount = await connection.query('SELECT COUNT(*) as count FROM persons');
     if (Number(personCount.values?.[0]?.count || 0) === 0) {
       const now = new Date().toISOString();
-      const starterPersons = [
-        { id: 'seed-satrio', name: 'Satrio', gender: 'male', fatherId: 'seed-salekan', motherId: 'seed-jujuk', spouseId: 'seed-sherly', children: [] },
-        { id: 'seed-sherly', name: 'Sherly', gender: 'female', fatherId: 'seed-sugiarto', motherId: 'seed-ririn', spouseId: 'seed-satrio', children: [] },
-        { id: 'seed-salekan', name: 'Salekan', gender: 'male', spouseId: 'seed-jujuk', children: ['seed-satrio'] },
-        { id: 'seed-jujuk', name: 'Jujuk', gender: 'female', spouseId: 'seed-salekan', children: ['seed-satrio'] },
-        { id: 'seed-sugiarto', name: 'Sugiarto', gender: 'male', spouseId: 'seed-ririn', children: ['seed-sherly'] },
-        { id: 'seed-ririn', name: 'Ririn', gender: 'female', spouseId: 'seed-sugiarto', children: ['seed-sherly'] }
+      const mk = (id: string, name: string, gender: Person['gender'], extra: Partial<Person>): Person => ({
+        id, name, gender, isAlive: true, spouseIds: [], childIds: [], generation: 0, createdAt: now, updatedAt: now, ...extra,
+      });
+      // URUTAN PENTING: orang tua harus dimasukkan lebih dulu daripada anaknya,
+      // kalau tidak foreign key father_id/mother_id gagal.
+      const starterPersons: Person[] = [
+        mk('seed-salekan', 'Salekan', 'male', { spouseIds: ['seed-jujuk'], childIds: ['seed-satrio'] }),
+        mk('seed-jujuk', 'Jujuk', 'female', { spouseIds: ['seed-salekan'], childIds: ['seed-satrio'] }),
+        mk('seed-sugiarto', 'Sugiarto', 'male', { spouseIds: ['seed-ririn'], childIds: ['seed-sherly'] }),
+        mk('seed-ririn', 'Ririn', 'female', { spouseIds: ['seed-sugiarto'], childIds: ['seed-sherly'] }),
+        mk('seed-satrio', 'Satrio', 'male', { fatherId: 'seed-salekan', motherId: 'seed-jujuk', spouseIds: ['seed-sherly'], generation: 1 }),
+        mk('seed-sherly', 'Sherly', 'female', { fatherId: 'seed-sugiarto', motherId: 'seed-ririn', spouseIds: ['seed-satrio'], generation: 1 }),
       ];
-
-      for (const person of starterPersons) {
-        const parentIds = [person.fatherId, person.motherId].filter(Boolean);
-        await connection.run(
-          `INSERT INTO persons (id, name, gender, is_alive, father_id, mother_id, spouse_id, child_ids, generation, created_at, updated_at)
-           VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            person.id,
-            person.name,
-            person.gender,
-            person.fatherId || null,
-            person.motherId || null,
-            person.spouseId || null,
-            JSON.stringify(person.children),
-            parentIds.length ? 1 : 0,
-            now,
-            now
-          ]
-        );
-      }
+      // Semuanya dalam satu transaksi: seed berhasil seluruhnya atau tidak sama sekali.
+      await connection.executeSet(
+        starterPersons.map(p => ({ statement: INSERT_PERSON_SQL, values: personInsertValues(p) })),
+        true
+      );
     }
 
     db = connection;
@@ -219,27 +257,40 @@ export async function closeDatabase(): Promise<void> {
   if (db) {
     await db.close();
     db = null;
+    initPromise = null;
+  }
+}
+
+function parseIdList(raw: unknown): string[] {
+  try {
+    const value = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+  } catch {
+    return [];
   }
 }
 
 export function mapPersonRow(row: any): Person {
+  // Data lama: kolom spouse_ids berisi '[]' padahal spouse_id terisi. Gabungkan keduanya.
+  const spouseIds = parseIdList(row.spouse_ids);
+  if (row.spouse_id && !spouseIds.includes(row.spouse_id)) spouseIds.unshift(row.spouse_id);
   return {
     id: row.id,
     name: row.name,
     gender: row.gender,
-    birthDate: row.birth_date,
-    deathDate: row.death_date,
-    birthPlace: row.birth_place,
-    deathPlace: row.death_place,
+    birthDate: row.birth_date ?? undefined,
+    deathDate: row.death_date ?? undefined,
+    birthPlace: row.birth_place ?? undefined,
+    deathPlace: row.death_place ?? undefined,
     isAlive: row.is_alive !== 0,
-    bio: row.bio,
-    photoPath: row.photo_path,
-    nickname: row.nickname,
-    fatherId: row.father_id,
-    motherId: row.mother_id,
-    spouseId: row.spouse_id,
-    spouseIds: JSON.parse(row.spouse_ids || (row.spouse_id ? `["${row.spouse_id}"]` : '[]')),
-    childIds: JSON.parse(row.child_ids || '[]'),
+    bio: row.bio ?? undefined,
+    photoPath: row.photo_path ?? undefined,
+    nickname: row.nickname ?? undefined,
+    fatherId: row.father_id || undefined,
+    motherId: row.mother_id || undefined,
+    spouseId: spouseIds[0],
+    spouseIds,
+    childIds: parseIdList(row.child_ids),
     generation: row.generation,
     createdAt: row.created_at,
     updatedAt: row.updated_at
