@@ -20,7 +20,7 @@
 
 /* ---------- Panel keluarga ---------- */
 .silsilah-panel { flex: none; background: #f7f9f6; border-block: 1px solid #d3dcd5; }
-.silsilah-panel.terbuka { display: flex; flex: 1 0 auto; flex-direction: column; height: max(70vh, 420px); }
+.silsilah-panel.terbuka { display: flex; flex: 1 0 auto; flex-direction: column; height: max(50vh, 340px); }
 
 .silsilah-judul {
   display: flex; flex: none; align-items: center; gap: 8px;

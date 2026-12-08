@@ -195,6 +195,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
   const [openMain, setOpenMain] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
+  const panelRefs = useRef(new Map<string, HTMLElement>());
   const clickRef = useRef(onPersonClick);
   clickRef.current = onPersonClick;
 
@@ -231,7 +232,14 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     const hit = groups.find(g => coverOf(g.mainId, rels).has(rootPersonId));
     return (hit ?? groups[0])?.mainId ?? null;
   }, [groups, rels, rootPersonId]);
-  const active = openMain && groups.some(g => g.mainId === openMain) ? openMain : defaultOpen;
+  // null = belum memilih (pakai default); '' = pengguna menutup semua panel.
+  const active = openMain === ''
+    ? null
+    : openMain && groups.some(g => g.mainId === openMain) ? openMain : defaultOpen;
+  const toggle = (id: string, open: boolean, el: HTMLElement | null) => {
+    setOpenMain(open ? '' : id);
+    if (!open && el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
 
   const pick = (id: string) => {
     const person = personById.get(id);
@@ -251,12 +259,13 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
       {groups.map(g => {
         const open = g.mainId === active;
         return (
-          <section key={g.mainId} className={`silsilah-panel ${open ? 'terbuka' : ''}`}>
+          <section key={g.mainId} className={`silsilah-panel ${open ? 'terbuka' : ''}`}
+            ref={el => { if (el) panelRefs.current.set(g.mainId, el); else panelRefs.current.delete(g.mainId); }}>
             <button
               type="button"
               className="silsilah-judul"
               aria-expanded={open}
-              onClick={() => setOpenMain(open ? '' : g.mainId)}
+              onClick={() => toggle(g.mainId, open, panelRefs.current.get(g.mainId) ?? null)}
             >
               <span className="silsilah-nama">Keluarga {g.name}</span>
               <span className="silsilah-jumlah">{g.size} orang</span>
