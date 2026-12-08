@@ -40,6 +40,8 @@ class Connection {
     try {
       for (const { statement, values } of set) {
         if (!statement) continue;
+        // Meniru plugin native Android: setiap item executeSet wajib punya `values` berisi array tak kosong.
+        if (!Array.isArray(values) || values.length === 0) throw new Error('no value for values');
         if (values && values.length) this.db.prepare(statement).run(...(values as SqlValue[]));
         else this.db.exec(statement);
       }

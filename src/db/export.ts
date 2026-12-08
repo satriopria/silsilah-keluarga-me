@@ -126,9 +126,11 @@ export async function importFromJson(jsonString: string): Promise<ImportResult> 
     const mediaFiles = (backup.mediaFiles || []).filter(m => known.has(m.personId));
 
     const set: capSQLiteSet[] = [
-      { statement: 'DELETE FROM media_files' },
-      { statement: 'DELETE FROM marriages' },
-      { statement: 'DELETE FROM persons' },
+      // Plugin native mewajibkan kunci `values` di setiap pernyataan (galat "no value for values"),
+      // jadi DELETE tanpa parameter diberi parameter semu.
+      { statement: 'DELETE FROM media_files WHERE 1 = ?', values: [1] },
+      { statement: 'DELETE FROM marriages WHERE 1 = ?', values: [1] },
+      { statement: 'DELETE FROM persons WHERE 1 = ?', values: [1] },
       // persons sudah terurut: orang tua lebih dulu daripada anak
       ...persons.map(p => ({ statement: INSERT_PERSON_SQL, values: personInsertValues(p) })),
       ...marriages.map(m => ({
