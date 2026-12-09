@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useFamilyStore } from './store/useFamilyStore';
 import { initDatabase } from './db/database';
-import { saveBackupToFile, pickAndImportBackup } from './db/export';
+import { saveBackupToFile, importFromJson } from './db/export';
+import { ImportDialog } from './components/ImportDialog';
+import { PersonList } from './components/PersonList';
 import { FamilyChart } from './components/FamilyChart';
 import { PersonDetail } from './components/PersonDetail';
 import { SearchBar } from './components/SearchBar';
@@ -86,16 +88,14 @@ function App() {
     setShowExportDialog(false);
   };
 
-  const handleImport = async () => {
-    const result = await pickAndImportBackup();
-    if (result.success) {
-      alert(`Import berhasil: ${result.stats?.persons} orang, ${result.stats?.marriages} pernikahan`);
-      await loadAll();
-      await loadStats();
-    } else {
-      alert('Import gagal: ' + result.message);
-    }
+  const handleImport = async (json: string): Promise<string | null> => {
+    const result = await importFromJson(json);
+    if (!result.success) return result.message;
+    await loadAll();
+    await loadStats();
     setShowImportDialog(false);
+    alert(`Import berhasil: ${result.stats?.persons} orang, ${result.stats?.marriages} pernikahan`);
+    return null;
   };
 
   const currentPerson = persons.find(p => p.id === currentPersonId);
@@ -191,26 +191,12 @@ function App() {
         />
       )}
 
-      {showImportDialog && (
-        <ConfirmDialog
-          title="Import Backup"
-          message="⚠️ Import akan MENGHAPUS semua data saat ini dan diganti dengan data dari file backup. Lanjutkan?"
-          onConfirm={handleImport}
-          onCancel={() => setShowImportDialog(false)}
-          confirmText="Import"
-          confirmClass="btn-danger"
-        />
-      )}
+      {showImportDialog && <ImportDialog onImport={handleImport} onClose={() => setShowImportDialog(false)} />}
     </div>
   );
 }
 
-function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
-    const genderIcon = (gender: string) => {
-    const icon = gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
-    return <span className={`gender-icon ${gender === 'male' ? 'male' : 'female'}`}>{icon}</span>;
-  };
-
+function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (id: string) => void; onAdd: () => void }) {
   if (persons.length === 0) {
     return (
       <div className="empty-state">
@@ -222,24 +208,7 @@ function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSel
     );
   }
 
-  const sortedPersons = [...persons].sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
-
-  return (
-    <div className="person-list">
-      {sortedPersons.map(person => (
-        <button key={person.id} className={`person-card ${person.gender === 'female' ? 'female' : 'male'}`} onClick={() => onSelect(person.id)}>
-          <div className="card-avatar">{genderIcon(person.gender)}</div>
-          <div className="card-info">
-            <div className="card-name">{person.name}</div>
-            <div className="card-meta">
-              {person.birthDate && `Lahir: ${person.birthDate.split('-')[0]}`}
-              {person.birthPlace && ` • ${person.birthPlace}`}
-            </div>
-          </div>
-        </button>
-      ))}
-    </div>
-  );
+  return <PersonList persons={persons} onSelect={onSelect} />;
 }
 
 function ChartView({ rootPersonId, viewMode, onPersonClick, onAdd }: { rootPersonId: string; viewMode: 'tree' | 'fan'; onPersonClick: (person: Person) => void; onAdd: () => void }) {

@@ -23,6 +23,8 @@ export interface Person {
   motherId?: string;
   spouseId?: string;
   spouseIds: string[];
+  /** Subset dari spouseIds: pasangan yang sudah bercerai (tetap tampil di pohon, garis putus-putus). */
+  divorcedIds: string[];
   childIds: string[];
   generation: number;
   createdAt: string;
@@ -66,6 +68,7 @@ const SCHEMA = `
     mother_id TEXT,
     spouse_id TEXT,
     spouse_ids TEXT NOT NULL DEFAULT '[]',
+    divorced_ids TEXT NOT NULL DEFAULT '[]',
     child_ids TEXT NOT NULL DEFAULT '[]',
     generation INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -113,7 +116,7 @@ const SCHEMA = `
  */
 const PERSON_COLUMNS = [
   'id', 'name', 'nickname', 'gender', 'birth_date', 'death_date', 'birth_place', 'death_place',
-  'is_alive', 'bio', 'photo_path', 'father_id', 'mother_id', 'spouse_id', 'spouse_ids', 'child_ids',
+  'is_alive', 'bio', 'photo_path', 'father_id', 'mother_id', 'spouse_id', 'spouse_ids', 'divorced_ids', 'child_ids',
   'generation', 'created_at', 'updated_at',
 ] as const;
 type PersonColumn = (typeof PERSON_COLUMNS)[number];
@@ -143,6 +146,7 @@ function personRow(p: Person): Record<PersonColumn, string | number | null> {
     mother_id: t(p.motherId),
     spouse_id: t(p.spouseIds[0] ?? p.spouseId),
     spouse_ids: JSON.stringify(p.spouseIds),
+    divorced_ids: JSON.stringify(p.divorcedIds ?? []),
     child_ids: JSON.stringify(p.childIds),
     generation: p.generation,
     created_at: p.createdAt,
@@ -216,6 +220,15 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     } catch (error) {
       console.warn('Multi-pasangan migration skipped:', error);
     }
+    // Migrasi database lama: kolom status cerai.
+    try {
+      const columns = (await connection.query('PRAGMA table_info(persons)')).values?.map((v: any) => v.name) || [];
+      if (!columns.includes('divorced_ids')) {
+        await connection.execute("ALTER TABLE persons ADD COLUMN divorced_ids TEXT NOT NULL DEFAULT '[]'");
+      }
+    } catch (error) {
+      console.warn('Divorce migration skipped:', error);
+    }
 
     // Seed a small starter family on a fresh installation so the chart is
     // immediately useful. Existing databases are left untouched.
@@ -223,7 +236,7 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     if (Number(personCount.values?.[0]?.count || 0) === 0) {
       const now = new Date().toISOString();
       const mk = (id: string, name: string, gender: Person['gender'], extra: Partial<Person>): Person => ({
-        id, name, gender, isAlive: true, spouseIds: [], childIds: [], generation: 0, createdAt: now, updatedAt: now, ...extra,
+        id, name, gender, isAlive: true, spouseIds: [], divorcedIds: [], childIds: [], generation: 0, createdAt: now, updatedAt: now, ...extra,
       });
       // URUTAN PENTING: orang tua harus dimasukkan lebih dulu daripada anaknya,
       // kalau tidak foreign key father_id/mother_id gagal.
@@ -290,6 +303,7 @@ export function mapPersonRow(row: any): Person {
     motherId: row.mother_id || undefined,
     spouseId: spouseIds[0],
     spouseIds,
+    divorcedIds: parseIdList(row.divorced_ids).filter(id => spouseIds.includes(id)),
     childIds: parseIdList(row.child_ids),
     generation: row.generation,
     createdAt: row.created_at,

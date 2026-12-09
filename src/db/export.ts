@@ -105,7 +105,7 @@ function coercePerson(raw: any, index: number, now: string): Person {
     isAlive: typeof raw.isAlive === 'boolean' ? raw.isAlive : !raw.deathDate,
     bio: raw.bio || undefined, photoPath: raw.photoPath || undefined,
     fatherId: raw.fatherId || undefined, motherId: raw.motherId || undefined,
-    spouseIds, childIds: [], generation: 0,
+    spouseIds, divorcedIds: Array.isArray(raw.divorcedIds) ? raw.divorcedIds : [], childIds: [], generation: 0,
     createdAt: raw.createdAt || now, updatedAt: raw.updatedAt || now,
   };
 }
@@ -157,47 +157,5 @@ export async function importFromJson(jsonString: string): Promise<ImportResult> 
     };
   } catch (error) {
     return { success: false, message: `Import gagal: ${error instanceof Error ? error.message : 'Unknown error'}` };
-  }
-}
-
-export async function pickAndImportBackup(): Promise<{ success: boolean; message: string; stats?: { persons: number; marriages: number; mediaFiles: number } }> {
-  if (Capacitor.getPlatform() === 'web') {
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.json';
-      input.onchange = async (e) => {
-        const file = (e.target as HTMLInputElement).files?.[0];
-        if (!file) {
-          resolve({ success: false, message: 'Tidak ada file dipilih' });
-          return;
-        }
-        const text = await file.text();
-        const result = await importFromJson(text);
-        resolve({ success: result.success, message: result.message, stats: result.stats });
-      };
-      input.click();
-    });
-  } else {
-    try {
-      const result = await Filesystem.readdir({ path: '', directory: Directory.Documents });
-      const jsonFiles = result.files.filter(f => f.name.endsWith('.json'));
-
-      if (jsonFiles.length === 0) {
-        return { success: false, message: 'Tidak ada file backup ditemukan di folder Documents' };
-      }
-
-      const latestFile = jsonFiles.sort((a, b) => b.name.localeCompare(a.name))[0];
-      const fileContent = await Filesystem.readFile({
-        path: latestFile.name,
-        directory: Directory.Documents,
-        encoding: Encoding.UTF8
-      });
-
-      const importResult = await importFromJson(fileContent.data as string);
-      return { success: importResult.success, message: importResult.message, stats: importResult.stats };
-    } catch (error) {
-      return { success: false, message: `Gagal membaca file: ${error instanceof Error ? error.message : 'Unknown error'}` };
-    }
   }
 }
