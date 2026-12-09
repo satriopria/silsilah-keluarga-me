@@ -122,7 +122,7 @@ function makeCardHtml(focusId: string) {
     const born = getYear(p.birthDate);
     const died = getYear(p.deathDate);
     const years = died ? `${born ?? '?'}–${died}` : born ?? '';
-    const label = p.deceased ? `† ${years}`.trim() : years;
+    const label = p.deceased ? `${p.gender === 'F' ? 'Almh.' : 'Alm.'} ${years}`.trim() : years;
     const photo = p.avatar
       ? `<img src="${escapeHtml(p.avatar)}" alt="" loading="lazy">`
       : escapeHtml(initials);

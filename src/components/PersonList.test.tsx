@@ -10,12 +10,13 @@ const mk = (id: string, name: string, extra: Partial<Person> = {}): Person => ({
 });
 
 describe('PersonList', () => {
-  it('menandai anggota wafat dengan † dan rentang tahun', () => {
+  it('menandai anggota wafat dengan Alm./Almh. dan rentang tahun', () => {
     render(<PersonList onSelect={() => {}} persons={[
       mk('a', 'Hidup', { birthDate: '1990-01-01' }),
       mk('b', 'Wafat', { isAlive: false, birthDate: '1920-01-01', deathDate: '2001-02-03' }),
     ]} />);
-    expect(screen.getAllByRole('img', { name: 'wafat' })).toHaveLength(1);
+    expect(screen.getByText('Alm.')).toBeInTheDocument();
+    expect(screen.queryByText('†')).toBeNull();
     expect(screen.getByText('1920–2001')).toBeInTheDocument();
     expect(screen.getByText('Wafat').closest('button')).toHaveClass('wafat');
     expect(screen.getByText('Hidup').closest('button')).not.toHaveClass('wafat');

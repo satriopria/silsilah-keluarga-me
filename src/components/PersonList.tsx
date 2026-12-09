@@ -27,7 +27,7 @@ export function PersonList({ persons, onSelect }: { persons: Person[]; onSelect:
                 {p.nickname ? <span className="pl-nick"> ({p.nickname})</span> : null}
               </span>
               {text && <span className="pl-meta">{text}</span>}
-              {!p.isAlive && <span className="pl-cross" role="img" aria-label="wafat" title="Wafat">†</span>}
+              {!p.isAlive && <span className="pl-cross">{p.gender === 'female' ? 'Almh.' : 'Alm.'}</span>}
             </button>
           </li>
         );
