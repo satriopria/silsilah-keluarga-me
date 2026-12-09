@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useFamilyStore } from './store/useFamilyStore';
 import { initDatabase } from './db/database';
-import { saveBackupToFile, pickAndImportBackup } from './db/export';
+import { saveBackupToFile, importFromJson } from './db/export';
+import { ImportDialog } from './components/ImportDialog';
 import { FamilyChart } from './components/FamilyChart';
 import { PersonDetail } from './components/PersonDetail';
 import { SearchBar } from './components/SearchBar';
@@ -86,16 +87,14 @@ function App() {
     setShowExportDialog(false);
   };
 
-  const handleImport = async () => {
-    const result = await pickAndImportBackup();
-    if (result.success) {
-      alert(`Import berhasil: ${result.stats?.persons} orang, ${result.stats?.marriages} pernikahan`);
-      await loadAll();
-      await loadStats();
-    } else {
-      alert('Import gagal: ' + result.message);
-    }
+  const handleImport = async (json: string): Promise<string | null> => {
+    const result = await importFromJson(json);
+    if (!result.success) return result.message;
+    await loadAll();
+    await loadStats();
     setShowImportDialog(false);
+    alert(`Import berhasil: ${result.stats?.persons} orang, ${result.stats?.marriages} pernikahan`);
+    return null;
   };
 
   const currentPerson = persons.find(p => p.id === currentPersonId);
@@ -191,16 +190,7 @@ function App() {
         />
       )}
 
-      {showImportDialog && (
-        <ConfirmDialog
-          title="Import Backup"
-          message="⚠️ Import akan MENGHAPUS semua data saat ini dan diganti dengan data dari file backup. Lanjutkan?"
-          onConfirm={handleImport}
-          onCancel={() => setShowImportDialog(false)}
-          confirmText="Import"
-          confirmClass="btn-danger"
-        />
-      )}
+      {showImportDialog && <ImportDialog onImport={handleImport} onClose={() => setShowImportDialog(false)} />}
     </div>
   );
 }
