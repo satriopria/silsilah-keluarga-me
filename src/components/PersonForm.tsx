@@ -19,6 +19,7 @@ interface FormData {
   fatherId: string;
   motherId: string;
   spouseIds: string[];
+  divorcedIds: string[];
   childIds: string[];
 }
 
@@ -31,7 +32,7 @@ interface Props {
 const EMPTY: FormData = {
   name: '', nickname: '', gender: 'male', isAlive: true,
   birthDate: '', birthPlace: '', deathDate: '', deathPlace: '', bio: '',
-  fatherId: '', motherId: '', spouseIds: [], childIds: [],
+  fatherId: '', motherId: '', spouseIds: [], divorcedIds: [], childIds: [],
 };
 
 const newId = () =>
@@ -56,6 +57,7 @@ function fromPerson(p: Person): FormData {
     fatherId: p.fatherId || '',
     motherId: p.motherId || '',
     spouseIds: p.spouseIds?.length ? p.spouseIds : p.spouseId ? [p.spouseId] : [],
+    divorcedIds: p.divorcedIds || [],
     childIds: p.childIds || [],
   };
 }
@@ -90,9 +92,11 @@ function ParentSelect({ id, text, value, options, onChange }: {
   );
 }
 
-function MultiPicker({ title, selected, options, byId, onChange, emptyText }: {
+function MultiPicker({ title, selected, options, byId, onChange, emptyText, flagged, flagLabel, onFlag }: {
   title: string; selected: string[]; options: Person[]; byId: Map<string, Person>;
   onChange: (ids: string[]) => void; emptyText: string;
+  /** Tanda tambahan per item (mis. cerai): id yang bertanda, teks tombol, dan aksi ubah. */
+  flagged?: string[]; flagLabel?: string; onFlag?: (id: string) => void;
 }) {
   const [q, setQ] = useState('');
   const matches = useMemo(() => {
@@ -113,6 +117,10 @@ function MultiPicker({ title, selected, options, byId, onChange, emptyText }: {
             {selected.map(id => (
               <li key={id} className="pf-chip">
                 <span>{byId.get(id)?.name ?? '(tidak dikenal)'}</span>
+                {onFlag && (
+                  <button type="button" className={`pf-flag ${flagged?.includes(id) ? 'on' : ''}`}
+                    aria-pressed={!!flagged?.includes(id)} onClick={() => onFlag(id)}>{flagLabel}</button>
+                )}
                 <button type="button" aria-label={`Hapus ${byId.get(id)?.name ?? ''}`}
                   onClick={() => onChange(selected.filter(x => x !== id))}>×</button>
               </li>
@@ -235,6 +243,7 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
         fatherId: form.fatherId || undefined,
         motherId: form.motherId || undefined,
         spouseIds: form.spouseIds,
+        divorcedIds: form.divorcedIds,
         childIds: form.childIds,
       };
       if (editing && person) await editPerson(person.id, data);
@@ -336,7 +345,10 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
             <ParentSelect id="pf-mother" text="Ibu" value={form.motherId} options={mothers}
               onChange={v => set('motherId', v)} />
             <MultiPicker title="Pasangan" selected={form.spouseIds} options={spouseOptions} byId={byId}
-              onChange={ids => set('spouseIds', ids)} emptyText="Belum ada pasangan." />
+              onChange={ids => setForm(x => ({ ...x, spouseIds: ids, divorcedIds: x.divorcedIds.filter(d => ids.includes(d)) }))}
+              emptyText="Belum ada pasangan."
+              flagged={form.divorcedIds} flagLabel="Cerai"
+              onFlag={id => set('divorcedIds', form.divorcedIds.includes(id) ? form.divorcedIds.filter(d => d !== id) : [...form.divorcedIds, id])} />
             <MultiPicker title="Anak" selected={form.childIds} options={childOptions} byId={byId}
               onChange={ids => set('childIds', ids)} emptyText="Belum ada anak." />
           </fieldset>

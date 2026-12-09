@@ -24,7 +24,7 @@ type Rels = { parents: string[]; spouses: string[]; children: string[] };
 type Group = { mainId: string; name: string; size: number };
 type ChartPerson = {
   id: string;
-  data: { gender: 'M' | 'F'; name: string; birthDate?: string; deathDate?: string; avatar?: string };
+  data: { gender: 'M' | 'F'; name: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[] };
   rels: Rels;
 };
 
@@ -122,18 +122,30 @@ function makeCardHtml(focusId: string) {
     const born = getYear(p.birthDate);
     const died = getYear(p.deathDate);
     const years = died ? `${born ?? '?'}–${died}` : born ?? '';
+    const label = p.deceased ? `† ${years}`.trim() : years;
     const photo = p.avatar
       ? `<img src="${escapeHtml(p.avatar)}" alt="" loading="lazy">`
       : escapeHtml(initials);
     return `
-      <div class="card-inner kartu ${p.gender === 'M' ? 'kartu--l' : 'kartu--p'} ${d.data.id === focusId ? 'kartu--fokus' : ''}">
+      <div class="card-inner kartu ${p.gender === 'M' ? 'kartu--l' : 'kartu--p'} ${p.deceased ? 'kartu--wafat' : ''} ${d.data.id === focusId ? 'kartu--fokus' : ''}">
         <div class="kartu-foto">${photo}</div>
         <div class="kartu-teks">
           <div class="kartu-nama">${escapeHtml(name)}</div>
-          ${years ? `<div class="kartu-tahun">${escapeHtml(years)}</div>` : ''}
+          ${label ? `<div class="kartu-tahun">${escapeHtml(label)}</div>` : ''}
         </div>
       </div>`;
   };
+}
+
+/** Garis pasangan yang sudah bercerai digambar putus-putus (kelas dipasang setelah setiap updateTree). */
+function markDivorcedLinks(root: HTMLElement) {
+  root.querySelectorAll<SVGPathElement>('path.link').forEach(path => {
+    const link = (path as any).__data__;
+    const a = link?.source?.data?.data;
+    const b = link?.target?.data;
+    const divorced = !!link?.spouse && Array.isArray(a?.divorced) && !!b?.id && a.divorced.includes(b.id);
+    path.classList.toggle('link--cerai', divorced);
+  });
 }
 
 function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
@@ -166,6 +178,7 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
       .setOnCardClick((_e: Event, d: any) => pickRef.current(d.data.id));
     chart.updateMainId(mainId);
     chart.updateTree({ initial: true });
+    markDivorcedLinks(el);
 
     // Pohon besar yang dipaskan jadi terlalu kecil: tampilkan skala nyaman dan biarkan digeser.
     const dim = chart.store.getTree()?.dim;
@@ -173,8 +186,12 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
     const fitScale = dim ? Math.min(box.width / dim.width, box.height / dim.height) : 1;
     if (fitScale < 0.55) {
       chart.updateTree({ initial: false, tree_position: 'main_to_middle', scale: 0.8, transition_time: 0 });
+      markDivorcedLinks(el);
     }
-    fitRef.current = () => chart.updateTree({ initial: false, tree_position: 'fit', transition_time: 300 });
+    fitRef.current = () => {
+      chart.updateTree({ initial: false, tree_position: 'fit', transition_time: 300 });
+      markDivorcedLinks(el);
+    };
     return () => el.replaceChildren();
   }, [data, mainId, focusId, viewMode]);
 
@@ -212,6 +229,8 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
           birthDate: p.birthDate,
           deathDate: p.deathDate,
           avatar: p.photoPath ? await getPhotoUrl(p.photoPath) : undefined,
+          deceased: !p.isAlive,
+          divorced: p.divorcedIds ?? [],
         },
         rels: r.get(p.id)!,
       })));

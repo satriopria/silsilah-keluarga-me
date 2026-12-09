@@ -36,7 +36,7 @@ const has = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(o
 const ids = (list: unknown): string[] =>
   Array.isArray(list) ? uniq(list.map(cleanText).filter((x): x is string => !!x)) : [];
 
-const copy = (p: Person): Person => ({ ...p, spouseIds: [...p.spouseIds], childIds: [...p.childIds] });
+const copy = (p: Person): Person => ({ ...p, spouseIds: [...p.spouseIds], divorcedIds: [...(p.divorcedIds ?? [])], childIds: [...p.childIds] });
 const fingerprint = (p: Person) => {
   const { updatedAt, ...rest } = p;
   void updatedAt;
@@ -81,7 +81,7 @@ export function settle(map: PersonMap): PersonMap {
   };
   const out: PersonMap = new Map();
   for (const p of map.values()) {
-    out.set(p.id, { ...p, spouseId: p.spouseIds[0], childIds: kids.get(p.id) ?? [], generation: generationOf(p.id, new Set()) });
+    out.set(p.id, { ...p, spouseId: p.spouseIds[0], divorcedIds: (p.divorcedIds ?? []).filter(x => p.spouseIds.includes(x)), childIds: kids.get(p.id) ?? [], generation: generationOf(p.id, new Set()) });
   }
   return out;
 }
@@ -125,7 +125,7 @@ export function planSave(all: Person[], draft: Partial<Person>, opts: { id: stri
 
   const self: Person = existing
     ? copy(existing)
-    : { id: opts.id, name: '', gender: 'male', isAlive: true, spouseIds: [], childIds: [], generation: 0, createdAt: opts.now, updatedAt: opts.now };
+    : { id: opts.id, name: '', gender: 'male', isAlive: true, spouseIds: [], divorcedIds: [], childIds: [], generation: 0, createdAt: opts.now, updatedAt: opts.now };
 
   // Kolom biasa: hanya yang ada pada draft yang diubah.
   if (has(draft, 'name')) self.name = String(draft.name ?? '').trim();
@@ -193,10 +193,28 @@ export function planSave(all: Person[], draft: Partial<Person>, opts: { id: stri
   }
   self.spouseIds = nextSpouses;
   for (const spouseId of prevSpouses.filter(x => !nextSpouses.includes(x))) {
-    if (final.has(spouseId)) edit(spouseId, s => { s.spouseIds = s.spouseIds.filter(x => x !== self.id); });
+    if (final.has(spouseId)) {
+      edit(spouseId, s => {
+        s.spouseIds = s.spouseIds.filter(x => x !== self.id);
+        s.divorcedIds = s.divorcedIds.filter(x => x !== self.id);
+      });
+    }
   }
   for (const spouseId of nextSpouses.filter(x => !prevSpouses.includes(x))) {
     edit(spouseId, s => { s.spouseIds = uniq([...s.spouseIds, self.id]); });
+  }
+
+  // Status cerai: hanya untuk pasangan yang ada, dan selalu sama di kedua sisi.
+  const prevDivorced = existing ? (existing.divorcedIds ?? []) : [];
+  const nextDivorced = (has(draft, 'divorcedIds') ? ids(draft.divorcedIds) : prevDivorced).filter(x => nextSpouses.includes(x));
+  self.divorcedIds = nextDivorced;
+  for (const spouseId of nextSpouses) {
+    const shouldBe = nextDivorced.includes(spouseId);
+    if (final.get(spouseId)!.divorcedIds.includes(self.id) !== shouldBe) {
+      edit(spouseId, s => {
+        s.divorcedIds = shouldBe ? uniq([...s.divorcedIds, self.id]) : s.divorcedIds.filter(x => x !== self.id);
+      });
+    }
   }
 
   // Validasi keadaan akhir sebelum menulis apa pun.
@@ -222,6 +240,7 @@ export function planDelete(all: Person[], id: string, now: string): SavePlan {
     if (row.fatherId === id) row.fatherId = undefined;
     if (row.motherId === id) row.motherId = undefined;
     row.spouseIds = row.spouseIds.filter(x => x !== id);
+    row.divorcedIds = row.divorcedIds.filter(x => x !== id);
     final.set(row.id, row);
   }
   const plan = diff(before, settle(final), now, null);
@@ -275,6 +294,7 @@ export function normalizeBackupPersons(list: Person[]): { persons: Person[]; rep
       fatherId: keep(cleanText(p.fatherId), p.id),
       motherId: keep(cleanText(p.motherId), p.id),
       spouseIds: ids(p.spouseIds).map(s => keep(s, p.id)).filter((s): s is string => !!s),
+      divorcedIds: ids(p.divorcedIds),
       childIds: [],
     }]),
   );
@@ -282,6 +302,13 @@ export function normalizeBackupPersons(list: Person[]): { persons: Person[]; rep
     for (const s of p.spouseIds) {
       const other = map.get(s)!;
       if (!other.spouseIds.includes(p.id)) other.spouseIds = [...other.spouseIds, p.id];
+    }
+  }
+  // Status cerai: gabungan kedua sisi, lalu disamakan.
+  for (const p of [...map.values()]) {
+    for (const s of p.divorcedIds) {
+      const other = map.get(s);
+      if (other && !other.divorcedIds.includes(p.id)) other.divorcedIds = [...other.divorcedIds, p.id];
     }
   }
   for (const p of map.values()) {

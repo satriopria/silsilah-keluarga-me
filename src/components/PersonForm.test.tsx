@@ -81,4 +81,24 @@ describe('PersonForm', () => {
     expect(await screen.findByText(/sebelum tanggal lahir/i)).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('pasangan bisa ditandai Cerai dan tersimpan di kedua sisi', async () => {
+    const { onClose } = open();
+    const all = useFamilyStore.getState().persons;
+    const ririn = all.find(p => p.name.includes('Ririn'))!;
+    await userEvent.type(screen.getByLabelText('Nama lengkap'), 'Mantan Suami');
+    await userEvent.type(screen.getByLabelText('Cari Pasangan'), 'Ririn');
+    await userEvent.click(await screen.findByRole('button', { name: /^Ririn/ }));
+    // Ririn sudah menikah dengan Sugiarto; hubungan tambahan tetap diperbolehkan (multi pasangan)
+    await userEvent.click(screen.getByRole('button', { name: 'Cerai' }));
+    expect(screen.getByRole('button', { name: 'Cerai' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const rowsNow = await persistedRows();
+    const me = rowsNow.find(r => r.name === 'Mantan Suami');
+    const her = rowsNow.find(r => r.id === ririn.id);
+    expect(JSON.parse(me.divorced_ids)).toEqual([ririn.id]);
+    expect(JSON.parse(her.divorced_ids)).toEqual([me.id]);
+    expect(JSON.parse(her.spouse_ids)).toContain(me.id);
+  });
 });

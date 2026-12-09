@@ -47,6 +47,7 @@
 
 /* ---------- Garis ---------- */
 .silsilah .f3 path.link { stroke: var(--garis); stroke-width: 1.5px; }
+.silsilah .f3 path.link.link--cerai { stroke-dasharray: 2.5 2.5; stroke-width: 2px; stroke: #b04a4a; }
 
 /* ---------- Kartu mini 116 x 44 ---------- */
 .silsilah .f3 div.card div.card-inner.kartu {
@@ -58,6 +59,12 @@
 }
 .silsilah .f3 div.card:hover div.card-inner.kartu { transform: none; }
 .silsilah .f3 div.card div.card-inner.kartu--fokus { background: var(--lembut); border-color: var(--aksen); box-shadow: 0 0 0 2px var(--aksen); }
+
+/* Wafat: warna dipudarkan, foto hitam-putih, tahun diawali tanda † */
+.silsilah .f3 div.card div.card-inner.kartu--wafat { background: #f1f3f1; border-color: #d7ddd9; color: #5d6b62; }
+.silsilah .kartu--wafat .kartu-foto { filter: grayscale(1); opacity: .75; }
+.silsilah .kartu--wafat .kartu-nama { font-weight: 500; }
+.silsilah .kartu--wafat .kartu-tahun { color: #4a5750; }
 
 .silsilah .kartu--l { --aksen: var(--l); --lembut: #e8eef9; }
 .silsilah .kartu--p { --aksen: var(--p); --lembut: #f8e9ef; }

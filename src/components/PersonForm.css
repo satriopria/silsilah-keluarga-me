@@ -84,3 +84,7 @@
 .pf-btn { min-height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--pf-line); background: var(--pf-bg); color: inherit; font: inherit; cursor: pointer; }
 .pf-btn.primary { background: var(--pf-accent); border-color: var(--pf-accent); color: #fff; font-weight: 600; }
 .pf-btn:disabled { opacity: 0.6; cursor: default; }
+
+.pf-flag { border: 1px solid var(--pf-line); background: var(--pf-bg); color: var(--pf-muted); border-radius: 999px; font: inherit; font-size: 11px; padding: 1px 7px; margin-left: 4px; cursor: pointer; }
+.pf-flag.on { background: var(--pf-danger); border-color: var(--pf-danger); color: #fff; }
+.pf-flag:focus-visible { outline: 2px solid var(--pf-accent); outline-offset: 1px; }

@@ -16,8 +16,8 @@ const now = () => new Date().toISOString();
  * tidak perlu dan tidak dipercaya: dihitung dari father/mother/spouseIds.
  * `id` boleh diisi pemanggil (mis. agar foto dan orangnya memakai ID yang sama).
  */
-export type PersonInput = Omit<Person, 'id' | 'createdAt' | 'updatedAt' | 'spouseIds' | 'childIds' | 'generation' | 'spouseId'>
-  & Partial<Pick<Person, 'id' | 'spouseIds' | 'childIds' | 'spouseId'>>;
+export type PersonInput = Omit<Person, 'id' | 'createdAt' | 'updatedAt' | 'spouseIds' | 'divorcedIds' | 'childIds' | 'generation' | 'spouseId'>
+  & Partial<Pick<Person, 'id' | 'spouseIds' | 'divorcedIds' | 'childIds' | 'spouseId'>>;
 
 export async function getAllPersons(): Promise<Person[]> {
   const db = await initDatabase();

@@ -258,3 +258,63 @@ describe('backup: ekspor lalu impor', () => {
     expect((await rows()).length).toBe(before);
   });
 });
+
+describe('pasangan cerai', () => {
+  const pair = async () => {
+    const a = await add('Suami');
+    const b = await add('Istri', { gender: 'female' });
+    await repo.updatePerson(a.id, { spouseIds: [b.id] });
+    return { a, b };
+  };
+
+  it('ditandai di kedua sisi dan tetap berstatus pasangan', async () => {
+    const { a, b } = await pair();
+    await repo.updatePerson(a.id, { divorcedIds: [b.id] });
+    const [sa, sb] = [await byName('Suami'), await byName('Istri')];
+    expect(sa.divorcedIds).toEqual([b.id]);
+    expect(sb.divorcedIds).toEqual([a.id]);
+    expect(sa.spouseIds).toEqual([b.id]);
+    expect(sb.spouseIds).toEqual([a.id]);
+  });
+
+  it('bisa dibatalkan dari sisi mana pun', async () => {
+    const { a, b } = await pair();
+    await repo.updatePerson(a.id, { divorcedIds: [b.id] });
+    await repo.updatePerson(b.id, { divorcedIds: [] });
+    expect((await byName('Suami')).divorcedIds).toEqual([]);
+    expect((await byName('Istri')).divorcedIds).toEqual([]);
+  });
+
+  it('mengubah data lain tidak menghapus status cerai', async () => {
+    const { a, b } = await pair();
+    await repo.updatePerson(a.id, { divorcedIds: [b.id] });
+    await repo.updatePerson(a.id, { name: 'Suami Baru' });
+    expect((await byName('Suami Baru')).divorcedIds).toEqual([b.id]);
+  });
+
+  it('cerai hanya berlaku untuk pasangan: id lain diabaikan', async () => {
+    const { a } = await pair();
+    const c = await add('Orang Lain');
+    await repo.updatePerson(a.id, { divorcedIds: [c.id] });
+    expect((await byName('Suami')).divorcedIds).toEqual([]);
+  });
+
+  it('melepas pasangan atau menghapus orangnya membersihkan status cerai', async () => {
+    const { a, b } = await pair();
+    await repo.updatePerson(a.id, { divorcedIds: [b.id] });
+    await repo.updatePerson(a.id, { spouseIds: [] });
+    expect((await byName('Istri')).divorcedIds).toEqual([]);
+    await repo.updatePerson(a.id, { spouseIds: [b.id], divorcedIds: [b.id] });
+    await repo.deletePerson(b.id);
+    expect((await byName('Suami')).divorcedIds).toEqual([]);
+  });
+
+  it('ikut tersimpan lewat ekspor lalu impor', async () => {
+    const { a, b } = await pair();
+    await repo.updatePerson(a.id, { divorcedIds: [b.id] });
+    const json = await exp.exportToJson();
+    await exp.importFromJson(json);
+    expect((await byName('Suami')).divorcedIds).toEqual([b.id]);
+    expect((await byName('Istri')).divorcedIds).toEqual([a.id]);
+  });
+});

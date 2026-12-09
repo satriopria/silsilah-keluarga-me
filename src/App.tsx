@@ -4,6 +4,7 @@ import { useFamilyStore } from './store/useFamilyStore';
 import { initDatabase } from './db/database';
 import { saveBackupToFile, importFromJson } from './db/export';
 import { ImportDialog } from './components/ImportDialog';
+import { PersonList } from './components/PersonList';
 import { FamilyChart } from './components/FamilyChart';
 import { PersonDetail } from './components/PersonDetail';
 import { SearchBar } from './components/SearchBar';
@@ -195,12 +196,7 @@ function App() {
   );
 }
 
-function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (person: Person | string) => void; onAdd: () => void }) {
-    const genderIcon = (gender: string) => {
-    const icon = gender === 'male' ? '♂' : gender === 'female' ? '♀' : '⚧';
-    return <span className={`gender-icon ${gender === 'male' ? 'male' : 'female'}`}>{icon}</span>;
-  };
-
+function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSelect: (id: string) => void; onAdd: () => void }) {
   if (persons.length === 0) {
     return (
       <div className="empty-state">
@@ -212,24 +208,7 @@ function PersonListView({ persons, onSelect, onAdd }: { persons: Person[]; onSel
     );
   }
 
-  const sortedPersons = [...persons].sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
-
-  return (
-    <div className="person-list">
-      {sortedPersons.map(person => (
-        <button key={person.id} className={`person-card ${person.gender === 'female' ? 'female' : 'male'}`} onClick={() => onSelect(person.id)}>
-          <div className="card-avatar">{genderIcon(person.gender)}</div>
-          <div className="card-info">
-            <div className="card-name">{person.name}</div>
-            <div className="card-meta">
-              {person.birthDate && `Lahir: ${person.birthDate.split('-')[0]}`}
-              {person.birthPlace && ` • ${person.birthPlace}`}
-            </div>
-          </div>
-        </button>
-      ))}
-    </div>
-  );
+  return <PersonList persons={persons} onSelect={onSelect} />;
 }
 
 function ChartView({ rootPersonId, viewMode, onPersonClick, onAdd }: { rootPersonId: string; viewMode: 'tree' | 'fan'; onPersonClick: (person: Person) => void; onAdd: () => void }) {

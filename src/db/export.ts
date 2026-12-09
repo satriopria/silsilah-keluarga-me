@@ -105,7 +105,7 @@ function coercePerson(raw: any, index: number, now: string): Person {
     isAlive: typeof raw.isAlive === 'boolean' ? raw.isAlive : !raw.deathDate,
     bio: raw.bio || undefined, photoPath: raw.photoPath || undefined,
     fatherId: raw.fatherId || undefined, motherId: raw.motherId || undefined,
-    spouseIds, childIds: [], generation: 0,
+    spouseIds, divorcedIds: Array.isArray(raw.divorcedIds) ? raw.divorcedIds : [], childIds: [], generation: 0,
     createdAt: raw.createdAt || now, updatedAt: raw.updatedAt || now,
   };
 }
