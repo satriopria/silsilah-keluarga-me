@@ -3,6 +3,8 @@ import { createChart, formatData } from 'family-chart';
 import type { Person } from '../db/database';
 import { getAllPersons } from '../db/repository';
 import { getPhotoUrl } from '../utils/fileStorage';
+import { yearLabel } from '../utils/fuzzyDate';
+import { captureTreePng, deliverFile, pngToPdfDataUri } from '../utils/exportTree';
 import 'family-chart/styles/family-chart.css';
 import './FamilyChart.css';
 
@@ -24,7 +26,7 @@ type Rels = { parents: string[]; spouses: string[]; children: string[] };
 type Group = { mainId: string; name: string; size: number };
 type ChartPerson = {
   id: string;
-  data: { gender: 'M' | 'F'; name: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[] };
+  data: { gender: 'M' | 'F'; name: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[] };
   rels: Rels;
 };
 
@@ -111,7 +113,7 @@ function buildGroups(persons: Person[], rels: Map<string, Rels>): Group[] {
 const escapeHtml = (value: unknown) =>
   String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-const getYear = (value: unknown) => String(value ?? '').match(/\d{4}/)?.[0];
+const getYear = (value: unknown) => yearLabel(value == null ? undefined : String(value)) || undefined;
 
 function makeCardHtml(focusId: string) {
   return (d: any) => {
@@ -122,7 +124,9 @@ function makeCardHtml(focusId: string) {
     const born = getYear(p.birthDate);
     const died = getYear(p.deathDate);
     const years = died ? `${born ?? '?'}–${died}` : born ?? '';
-    const label = p.deceased ? `${p.gender === 'F' ? 'Almh.' : 'Alm.'} ${years}`.trim() : years;
+    const status = p.deceased ? `${p.gender === 'F' ? 'Almh.' : 'Alm.'} ${years}`.trim() : years;
+    // Panggilan ikut tampil di baris kedua (membantu membedakan nama yang sama).
+    const label = [p.nickname ? `“${p.nickname}”` : '', status].filter(Boolean).join(' · ');
     const photo = p.avatar
       ? `<img src="${escapeHtml(p.avatar)}" alt="" loading="lazy">`
       : escapeHtml(initials);
@@ -177,7 +181,8 @@ function markSpouseLinks(root: HTMLElement) {
   });
 }
 
-function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
+function ChartPanel({ data, mainId, focusId, viewMode, onPick, title }: {
+  title: string;
   data: ChartPerson[];
   mainId: string;
   focusId: string;
@@ -186,6 +191,24 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const fitRef = useRef<() => void>(() => {});
+  const [saving, setSaving] = useState<'png' | 'pdf' | null>(null);
+  const [saveError, setSaveError] = useState('');
+
+  const save = async (kind: 'png' | 'pdf') => {
+    if (!ref.current || saving) return;
+    setSaving(kind);
+    setSaveError('');
+    try {
+      const png = await captureTreePng(ref.current, title);
+      await deliverFile(kind === 'png' ? png.dataUrl : await pngToPdfDataUri(png), title, kind);
+    } catch (e) {
+      // Pembatalan menu bagikan oleh pengguna bukan galat.
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!/cancel/i.test(msg)) setSaveError(`Gagal menyimpan: ${msg}`);
+    } finally {
+      setSaving(null);
+    }
+  };
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
 
@@ -227,9 +250,18 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
   return (
     <div className="silsilah-badan">
       <div ref={ref} className="f3" />
-      <button type="button" className="silsilah-paskan" onClick={() => fitRef.current()}>
-        Paskan
-      </button>
+      {saveError && <p className="silsilah-galat" role="alert">{saveError}</p>}
+      <div className="silsilah-aksi">
+        <button type="button" className="silsilah-paskan" disabled={!!saving} onClick={() => save('png')}>
+          {saving === 'png' ? 'Memproses…' : 'PNG'}
+        </button>
+        <button type="button" className="silsilah-paskan" disabled={!!saving} onClick={() => save('pdf')}>
+          {saving === 'pdf' ? 'Memproses…' : 'PDF'}
+        </button>
+        <button type="button" className="silsilah-paskan" onClick={() => fitRef.current()}>
+          Paskan
+        </button>
+      </div>
     </div>
   );
 }
@@ -255,6 +287,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
         data: {
           gender: (p.gender === 'male' ? 'M' : 'F') as 'M' | 'F',
           name: p.name,
+          nickname: p.nickname,
           birthDate: p.birthDate,
           deathDate: p.deathDate,
           avatar: p.photoPath ? await getPhotoUrl(p.photoPath) : undefined,
@@ -323,7 +356,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
               </svg>
             </button>
             {open && (
-              <ChartPanel data={chartData} mainId={g.mainId} focusId={rootPersonId} viewMode={viewMode} onPick={pick} />
+              <ChartPanel title={g.name} data={chartData} mainId={g.mainId} focusId={rootPersonId} viewMode={viewMode} onPick={pick} />
             )}
           </section>
         );

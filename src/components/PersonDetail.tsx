@@ -3,6 +3,7 @@ import { useFamilyStore } from '../store/useFamilyStore';
 import type { Person } from '../db/database';
 import { getPhotoUrl } from '../utils/fileStorage';
 import { PersonForm } from './PersonForm';
+import { ageYears, dateMode, formatDateId, yearLabel } from '../utils/fuzzyDate';
 
 interface PersonDetailProps {
   person: Person | null;
@@ -109,19 +110,19 @@ export function PersonDetail({ person, onClose }: PersonDetailProps) {
                 {person.birthDate && (
                   <div className="info-row">
                     <span className="label">Lahir:</span>
-                    <span className="value">{formatDate(person.birthDate)} {person.birthPlace ? `, ${person.birthPlace}` : ''}</span>
+                    <span className="value">{formatDateId(person.birthDate)} {person.birthPlace ? `, ${person.birthPlace}` : ''}</span>
                   </div>
                 )}
                 {person.deathDate && (
                   <div className="info-row">
                     <span className="label">Wafat:</span>
-                    <span className="value">{formatDate(person.deathDate)} {person.deathPlace ? `, ${person.deathPlace}` : ''}</span>
+                    <span className="value">{formatDateId(person.deathDate)} {person.deathPlace ? `, ${person.deathPlace}` : ''}</span>
                   </div>
                 )}
                 {!person.deathDate && person.birthDate && (
                   <div className="info-row">
                     <span className="label">Usia:</span>
-                    <span className="value">{calculateAge(person.birthDate)} tahun</span>
+                    <span className="value">{ageYears(person.birthDate) ?? '?'}{dateMode(person.birthDate) === 'full' ? '' : ' (perkiraan)'} tahun</span>
                   </div>
                 )}
                 {person.bio && (
@@ -181,7 +182,7 @@ function PersonLink({ person, relation, onClick }: { person: Person; relation: s
     <button className="person-link" onClick={onClick}>
       <span className="person-name">{person.name} {genderIcon(person.gender)}</span>
       <span className="person-relation">{relation}</span>
-      {person.birthDate && <span className="person-year">({person.birthDate.split('-')[0]})</span>}
+      {person.birthDate && <span className="person-year">({yearLabel(person.birthDate)})</span>}
     </button>
   );
 }
@@ -193,21 +194,4 @@ function RelationCard({ title, icon, children }: { title: string; icon: string; 
       <div className="relation-list">{children}</div>
     </div>
   );
-}
-
-function formatDate(dateStr: string): string {
-  try {
-    return new Date(dateStr).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-  } catch {
-    return dateStr;
-  }
-}
-
-function calculateAge(birthDate: string): number {
-  const birth = new Date(birthDate);
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-  return age;
 }

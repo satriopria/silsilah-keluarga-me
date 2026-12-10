@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@capacitor-community/sqlite', async () => (await import('../test/sqliteShim')).createSqliteMock());
@@ -100,5 +100,55 @@ describe('PersonForm', () => {
     expect(JSON.parse(me.divorced_ids)).toEqual([ririn.id]);
     expect(JSON.parse(her.divorced_ids)).toEqual([me.id]);
     expect(JSON.parse(her.spouse_ids)).toContain(me.id);
+  });
+
+  it('input hanya tahun dan tahun perkiraan tersimpan sebagai YYYY dan ~YYYY', async () => {
+    const { onClose } = open();
+    await userEvent.type(screen.getByLabelText('Nama lengkap'), 'Tahun Saja');
+    const lahir = screen.getByLabelText('Tanggal lahir').closest('.pf-field') as HTMLElement;
+    await userEvent.click(within(lahir).getByRole('button', { name: 'Hanya tahun' }));
+    await userEvent.type(screen.getByLabelText('Tanggal lahir'), '19a65');
+    expect(screen.getByLabelText('Tanggal lahir')).toHaveValue('1965');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect((await persistedRows()).find(r => r.name === 'Tahun Saja').birth_date).toBe('1965');
+  });
+
+  it('tahun perkiraan disimpan dengan awalan ~', async () => {
+    const { onClose } = open();
+    await userEvent.type(screen.getByLabelText('Nama lengkap'), 'Tahun Kira');
+    const lahir = screen.getByLabelText('Tanggal lahir').closest('.pf-field') as HTMLElement;
+    await userEvent.click(within(lahir).getByRole('button', { name: 'Tahun perkiraan' }));
+    await userEvent.type(screen.getByLabelText('Tanggal lahir'), '1920');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect((await persistedRows()).find(r => r.name === 'Tahun Kira').birth_date).toBe('~1920');
+  });
+
+  it('tahun yang belum 4 angka ditolak', async () => {
+    const { onClose } = open();
+    await userEvent.type(screen.getByLabelText('Nama lengkap'), 'Tahun Pendek');
+    const lahir = screen.getByLabelText('Tanggal lahir').closest('.pf-field') as HTMLElement;
+    await userEvent.click(within(lahir).getByRole('button', { name: 'Hanya tahun' }));
+    await userEvent.type(screen.getByLabelText('Tanggal lahir'), '196');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    expect(await screen.findByText('Tahun harus 4 angka')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('nama yang sudah ada meminta konfirmasi; batal tidak menyimpan', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = open();
+    await userEvent.type(screen.getByLabelText('Nama lengkap'), 'sugiarto');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Sugiarto'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect((await persistedRows()).filter(r => r.name.toLowerCase() === 'sugiarto')).toHaveLength(1);
+
+    confirmSpy.mockReturnValue(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect((await persistedRows()).filter(r => r.name.toLowerCase() === 'sugiarto')).toHaveLength(2);
+    confirmSpy.mockRestore();
   });
 });
