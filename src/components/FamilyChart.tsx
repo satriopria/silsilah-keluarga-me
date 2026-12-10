@@ -4,6 +4,7 @@ import type { Person } from '../db/database';
 import { getAllPersons } from '../db/repository';
 import { getPhotoUrl } from '../utils/fileStorage';
 import { yearLabel } from '../utils/fuzzyDate';
+import { centerSpouses } from '../utils/spouseLayout';
 import { captureTreePng, deliverFile, pngToPdfDataUri } from '../utils/exportTree';
 import 'family-chart/styles/family-chart.css';
 import './FamilyChart.css';
@@ -26,7 +27,7 @@ type Rels = { parents: string[]; spouses: string[]; children: string[] };
 type Group = { mainId: string; name: string; size: number };
 type ChartPerson = {
   id: string;
-  data: { gender: 'M' | 'F'; name: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[] };
+  data: { gender: 'M' | 'F'; name: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[]; spouseOrder: string[] };
   rels: Rels;
 };
 
@@ -170,9 +171,12 @@ function markSpouseLinks(root: HTMLElement) {
     const divorced = Array.isArray(a?.divorced) && !!b?.id && a.divorced.includes(b.id);
     path.classList.toggle('link--cerai', divorced);
 
-    const order = Array.isArray(link.source?.spouses) ? link.source.spouses.indexOf(link.target) : 0;
-    if (order > 0 && !link.is_ancestry && supportsCssPath) {
-      const lift = 12 + (order - 1) * 9;
+    // Hanya pasangan yang tidak bersebelahan dengan orangnya yang perlu garis melengkung.
+    const far = (link.source?.spouses ?? []).filter((s: any) => Math.abs(s.x - link.source.x) > SPACING.tree.x * 1.5)
+      .sort((p: any, q: any) => Math.abs(p.x - link.source.x) - Math.abs(q.x - link.source.x));
+    const order = far.indexOf(link.target);
+    if (order >= 0 && !link.is_ancestry && supportsCssPath) {
+      const lift = 12 + order * 9;
       // CSS `d` mengalahkan atribut d yang terus ditulis ulang oleh animasi family-chart.
       path.style.setProperty('d', `path("${arcPath(link.source.x, link.target.x, link.source.y, lift)}")`);
     } else {
@@ -225,6 +229,17 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick, title }: {
       .setTransitionTime(250)
       .setShowSiblingsOfMain(false)
       .setSingleParentEmptyCard(false);
+    // Pasangan >1: orang itu di tengah, pasangan di kiri dan kanan (lihat utils/spouseLayout).
+    if (viewMode !== 'fan') {
+      // Urutan pasangan mengikuti urutan input (pasangan pertama di kiri). Idempoten: selalu diurut dari kunci tetap.
+      chart.setSortSpousesFunction((d: any) => {
+        const order: string[] = d.data?.spouseOrder ?? [];
+        const idx = (id: string) => { const i = order.indexOf(id); return i < 0 ? 999 : i; };
+        const female = d.data?.gender !== 'M';
+        d.rels.spouses?.sort((a: string, b: string) => (female ? idx(b) - idx(a) : idx(a) - idx(b)));
+      });
+      chart.beforeUpdate = () => centerSpouses(chart.store.getTree()?.data ?? [], spacing.x);
+    }
     chart.setCardHtml()
       .setCardInnerHtmlCreator(makeCardHtml(focusId))
       .setOnCardClick((_e: Event, d: any) => pickRef.current(d.data.id));
@@ -293,6 +308,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
           avatar: p.photoPath ? await getPhotoUrl(p.photoPath) : undefined,
           deceased: !p.isAlive,
           divorced: p.divorcedIds ?? [],
+          spouseOrder: p.spouseIds ?? [],
         },
         rels: r.get(p.id)!,
       })));
