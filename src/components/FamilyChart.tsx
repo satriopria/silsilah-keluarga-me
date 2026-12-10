@@ -3,6 +3,8 @@ import { createChart, formatData } from 'family-chart';
 import type { Person } from '../db/database';
 import { getAllPersons } from '../db/repository';
 import { getPhotoUrl } from '../utils/fileStorage';
+import { yearLabel } from '../utils/fuzzyDate';
+import { captureTreePng, deliverFile, pngToPdfDataUri } from '../utils/exportTree';
 import 'family-chart/styles/family-chart.css';
 import './FamilyChart.css';
 
@@ -16,7 +18,7 @@ interface FamilyChartProps {
 // Jarak titik tengah antarkartu. Kartu berukuran 116 x 44 (lihat CSS).
 // Mode 'fan' = horizontal: x = jarak antargenerasi, y = jarak antarsaudara.
 const SPACING = {
-  tree: { x: 128, y: 72 },
+  tree: { x: 138, y: 72 },
   fan: { x: 150, y: 58 },
 };
 
@@ -24,7 +26,7 @@ type Rels = { parents: string[]; spouses: string[]; children: string[] };
 type Group = { mainId: string; name: string; size: number };
 type ChartPerson = {
   id: string;
-  data: { gender: 'M' | 'F'; name: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[] };
+  data: { gender: 'M' | 'F'; name: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[] };
   rels: Rels;
 };
 
@@ -111,7 +113,7 @@ function buildGroups(persons: Person[], rels: Map<string, Rels>): Group[] {
 const escapeHtml = (value: unknown) =>
   String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-const getYear = (value: unknown) => String(value ?? '').match(/\d{4}/)?.[0];
+const getYear = (value: unknown) => yearLabel(value == null ? undefined : String(value)) || undefined;
 
 function makeCardHtml(focusId: string) {
   return (d: any) => {
@@ -122,7 +124,9 @@ function makeCardHtml(focusId: string) {
     const born = getYear(p.birthDate);
     const died = getYear(p.deathDate);
     const years = died ? `${born ?? '?'}–${died}` : born ?? '';
-    const label = p.deceased ? `${p.gender === 'F' ? 'Almh.' : 'Alm.'} ${years}`.trim() : years;
+    const status = p.deceased ? `${p.gender === 'F' ? 'Almh.' : 'Alm.'} ${years}`.trim() : years;
+    // Panggilan ikut tampil di baris kedua (membantu membedakan nama yang sama).
+    const label = [p.nickname ? `“${p.nickname}”` : '', status].filter(Boolean).join(' · ');
     const photo = p.avatar
       ? `<img src="${escapeHtml(p.avatar)}" alt="" loading="lazy">`
       : escapeHtml(initials);
@@ -137,18 +141,48 @@ function makeCardHtml(focusId: string) {
   };
 }
 
-/** Garis pasangan yang sudah bercerai digambar putus-putus (kelas dipasang setelah setiap updateTree). */
-function markDivorcedLinks(root: HTMLElement) {
+const CARD_HALF_H = 22; // setengah tinggi kartu (44px)
+const supportsCssPath = typeof CSS !== 'undefined' && CSS.supports?.('d', 'path("M0 0")');
+
+/** Jalur melengkung di atas kartu: dari tengah-atas `x1` ke tengah-atas `x2` pada tinggi `lift`. */
+function arcPath(x1: number, x2: number, y: number, lift: number): string {
+  const top = y - CARD_HALF_H;
+  const peak = top - lift;
+  const dir = x2 > x1 ? 1 : -1;
+  const r = Math.min(7, lift, Math.abs(x2 - x1) / 2);
+  return `M${x1},${top} V${peak + r} Q${x1},${peak} ${x1 + dir * r},${peak} H${x2 - dir * r} `
+    + `Q${x2},${peak} ${x2},${peak + r} V${top}`;
+}
+
+/**
+ * Dipasang setelah setiap updateTree:
+ * 1. Garis ke pasangan ke-2 dst. dibelokkan melengkung di atas kartu, tiap pasangan dengan
+ *    ketinggian sendiri, supaya tidak menumpuk di bawah kartu pasangan lain (tampak seperti rantai).
+ * 2. Pasangan yang sudah bercerai diberi kelas `link--cerai` (garis putus-putus).
+ */
+function markSpouseLinks(root: HTMLElement) {
   root.querySelectorAll<SVGPathElement>('path.link').forEach(path => {
     const link = (path as any).__data__;
-    const a = link?.source?.data?.data;
-    const b = link?.target?.data;
-    const divorced = !!link?.spouse && Array.isArray(a?.divorced) && !!b?.id && a.divorced.includes(b.id);
+    if (!link?.spouse) { path.style.removeProperty('d'); return; }
+
+    const a = link.source?.data?.data;
+    const b = link.target?.data;
+    const divorced = Array.isArray(a?.divorced) && !!b?.id && a.divorced.includes(b.id);
     path.classList.toggle('link--cerai', divorced);
+
+    const order = Array.isArray(link.source?.spouses) ? link.source.spouses.indexOf(link.target) : 0;
+    if (order > 0 && !link.is_ancestry && supportsCssPath) {
+      const lift = 12 + (order - 1) * 9;
+      // CSS `d` mengalahkan atribut d yang terus ditulis ulang oleh animasi family-chart.
+      path.style.setProperty('d', `path("${arcPath(link.source.x, link.target.x, link.source.y, lift)}")`);
+    } else {
+      path.style.removeProperty('d');
+    }
   });
 }
 
-function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
+function ChartPanel({ data, mainId, focusId, viewMode, onPick, title }: {
+  title: string;
   data: ChartPerson[];
   mainId: string;
   focusId: string;
@@ -157,6 +191,24 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const fitRef = useRef<() => void>(() => {});
+  const [saving, setSaving] = useState<'png' | 'pdf' | null>(null);
+  const [saveError, setSaveError] = useState('');
+
+  const save = async (kind: 'png' | 'pdf') => {
+    if (!ref.current || saving) return;
+    setSaving(kind);
+    setSaveError('');
+    try {
+      const png = await captureTreePng(ref.current, title);
+      await deliverFile(kind === 'png' ? png.dataUrl : await pngToPdfDataUri(png), title, kind);
+    } catch (e) {
+      // Pembatalan menu bagikan oleh pengguna bukan galat.
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!/cancel/i.test(msg)) setSaveError(`Gagal menyimpan: ${msg}`);
+    } finally {
+      setSaving(null);
+    }
+  };
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
 
@@ -178,7 +230,7 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
       .setOnCardClick((_e: Event, d: any) => pickRef.current(d.data.id));
     chart.updateMainId(mainId);
     chart.updateTree({ initial: true });
-    markDivorcedLinks(el);
+    markSpouseLinks(el);
 
     // Pohon besar yang dipaskan jadi terlalu kecil: tampilkan skala nyaman dan biarkan digeser.
     const dim = chart.store.getTree()?.dim;
@@ -186,11 +238,11 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
     const fitScale = dim ? Math.min(box.width / dim.width, box.height / dim.height) : 1;
     if (fitScale < 0.55) {
       chart.updateTree({ initial: false, tree_position: 'main_to_middle', scale: 0.8, transition_time: 0 });
-      markDivorcedLinks(el);
+      markSpouseLinks(el);
     }
     fitRef.current = () => {
       chart.updateTree({ initial: false, tree_position: 'fit', transition_time: 300 });
-      markDivorcedLinks(el);
+      markSpouseLinks(el);
     };
     return () => el.replaceChildren();
   }, [data, mainId, focusId, viewMode]);
@@ -198,9 +250,18 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
   return (
     <div className="silsilah-badan">
       <div ref={ref} className="f3" />
-      <button type="button" className="silsilah-paskan" onClick={() => fitRef.current()}>
-        Paskan
-      </button>
+      {saveError && <p className="silsilah-galat" role="alert">{saveError}</p>}
+      <div className="silsilah-aksi">
+        <button type="button" className="silsilah-paskan" disabled={!!saving} onClick={() => save('png')}>
+          {saving === 'png' ? 'Memproses…' : 'PNG'}
+        </button>
+        <button type="button" className="silsilah-paskan" disabled={!!saving} onClick={() => save('pdf')}>
+          {saving === 'pdf' ? 'Memproses…' : 'PDF'}
+        </button>
+        <button type="button" className="silsilah-paskan" onClick={() => fitRef.current()}>
+          Paskan
+        </button>
+      </div>
     </div>
   );
 }
@@ -226,6 +287,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
         data: {
           gender: (p.gender === 'male' ? 'M' : 'F') as 'M' | 'F',
           name: p.name,
+          nickname: p.nickname,
           birthDate: p.birthDate,
           deathDate: p.deathDate,
           avatar: p.photoPath ? await getPhotoUrl(p.photoPath) : undefined,
@@ -294,7 +356,7 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
               </svg>
             </button>
             {open && (
-              <ChartPanel data={chartData} mainId={g.mainId} focusId={rootPersonId} viewMode={viewMode} onPick={pick} />
+              <ChartPanel title={g.name} data={chartData} mainId={g.mainId} focusId={rootPersonId} viewMode={viewMode} onPick={pick} />
             )}
           </section>
         );

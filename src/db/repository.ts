@@ -121,8 +121,8 @@ export async function getSiblings(personId: string): Promise<Person[]> {
 export async function searchPersons(query: string): Promise<Person[]> {
   const db = await initDatabase();
   const result = await db.query(
-    `SELECT * FROM persons WHERE name LIKE ? ORDER BY generation, name`,
-    [`%${query}%`]
+    `SELECT * FROM persons WHERE name LIKE ? OR nickname LIKE ? ORDER BY generation, name`,
+    [`%${query}%`, `%${query}%`]
   );
   return result.values?.map(mapPersonRow) || [];
 }

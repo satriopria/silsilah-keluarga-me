@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useFamilyStore } from '../store/useFamilyStore';
 import { pickImage, validateImageFile, savePhoto, getPhotoUrl } from '../utils/fileStorage';
 import type { Person } from '../db/database';
+import { dateMode, deathBeforeBirth, isValidFuzzy, yearOf, type DateMode } from '../utils/fuzzyDate';
+import { duplicateNames, personLabel, sameName } from '../utils/personLabel';
 import './PersonForm.css';
 
 type Gender = 'male' | 'female';
@@ -41,7 +43,39 @@ const newId = () =>
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 const today = () => new Date().toISOString().slice(0, 10);
-const label = (p: Person) => `${p.name}${p.birthDate ? ` (${p.birthDate.slice(0, 4)})` : ''}`;
+
+/** Tanggal lengkap, hanya tahun, atau tahun perkiraan (±). Nilai disimpan sebagai teks: lihat utils/fuzzyDate. */
+function DateField({ id, text, value, onChange, error }: {
+  id: string; text: string; value: string; onChange: (v: string) => void; error?: string;
+}) {
+  const [mode, setMode] = useState<DateMode>(() => dateMode(value) ?? 'full');
+  const switchTo = (next: DateMode) => {
+    if (next === mode) return;
+    const y = yearOf(value) ?? '';
+    onChange(next === 'full' ? (dateMode(value) === 'full' ? value : '') : next === 'approx' ? (y ? `~${y}` : '') : y);
+    setMode(next);
+  };
+  const modes: [DateMode, string, string][] = [['full', 'Tgl', 'Tanggal lengkap'], ['year', 'Tahun', 'Hanya tahun'], ['approx', '±', 'Tahun perkiraan']];
+  return (
+    <div className="pf-field">
+      <div className="pf-labelrow">
+        <label htmlFor={id}>{text}</label>
+        <div className="pf-mini" role="group" aria-label={`Bentuk ${text.toLowerCase()}`}>
+          {modes.map(([m, short, long]) => (
+            <button key={m} type="button" className={mode === m ? 'on' : ''} aria-pressed={mode === m}
+              aria-label={long} title={long} onClick={() => switchTo(m)}>{short}</button>
+          ))}
+        </div>
+      </div>
+      {mode === 'full'
+        ? <input id={id} type="date" max={today()} value={value} onChange={e => onChange(e.target.value)} />
+        : <input id={id} type="text" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="mis. 1965"
+            value={value.replace(/\D/g, '')}
+            onChange={e => { const d = e.target.value.replace(/\D/g, '').slice(0, 4); onChange(d && mode === 'approx' ? `~${d}` : d); }} />}
+      {error && <span className="pf-error">{error}</span>}
+    </div>
+  );
+}
 
 function fromPerson(p: Person): FormData {
   return {
@@ -78,25 +112,25 @@ function descendantsOf(persons: Person[], rootId: string): Set<string> {
   return out;
 }
 
-function ParentSelect({ id, text, value, options, onChange }: {
-  id: string; text: string; value: string; options: Person[]; onChange: (v: string) => void;
+function ParentSelect({ id, text, value, options, onChange, labelOf }: {
+  id: string; text: string; value: string; options: Person[]; onChange: (v: string) => void; labelOf: (p: Person) => string;
 }) {
   return (
     <div className="pf-field">
       <label htmlFor={id}>{text}</label>
       <select id={id} value={value} onChange={e => onChange(e.target.value)}>
         <option value="">— Tidak diketahui —</option>
-        {options.map(p => <option key={p.id} value={p.id}>{label(p)}</option>)}
+        {options.map(p => <option key={p.id} value={p.id}>{labelOf(p)}</option>)}
       </select>
     </div>
   );
 }
 
-function MultiPicker({ title, selected, options, byId, onChange, emptyText, flagged, flagLabel, onFlag }: {
+function MultiPicker({ title, selected, options, byId, onChange, emptyText, flagged, flagLabel, onFlag, labelOf }: {
   title: string; selected: string[]; options: Person[]; byId: Map<string, Person>;
   onChange: (ids: string[]) => void; emptyText: string;
   /** Tanda tambahan per item (mis. cerai): id yang bertanda, teks tombol, dan aksi ubah. */
-  flagged?: string[]; flagLabel?: string; onFlag?: (id: string) => void;
+  flagged?: string[]; flagLabel?: string; onFlag?: (id: string) => void; labelOf: (p: Person) => string;
 }) {
   const [q, setQ] = useState('');
   const matches = useMemo(() => {
@@ -116,7 +150,7 @@ function MultiPicker({ title, selected, options, byId, onChange, emptyText, flag
           <ul className="pf-chips">
             {selected.map(id => (
               <li key={id} className="pf-chip">
-                <span>{byId.get(id)?.name ?? '(tidak dikenal)'}</span>
+                <span>{byId.get(id) ? labelOf(byId.get(id)!) : '(tidak dikenal)'}</span>
                 {onFlag && (
                   <button type="button" className={`pf-flag ${flagged?.includes(id) ? 'on' : ''}`}
                     aria-pressed={!!flagged?.includes(id)} onClick={() => onFlag(id)}>{flagLabel}</button>
@@ -134,7 +168,7 @@ function MultiPicker({ title, selected, options, byId, onChange, emptyText, flag
           {matches.map(p => (
             <li key={p.id}>
               <button type="button" onClick={() => { onChange([...selected, p.id]); setQ(''); }}>
-                {label(p)}
+                {labelOf(p)}
               </button>
             </li>
           ))}
@@ -177,6 +211,8 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
   };
 
   const byId = useMemo(() => new Map(persons.map(p => [p.id, p])), [persons]);
+  const dups = useMemo(() => duplicateNames(persons), [persons]);
+  const labelOf = (p: Person) => personLabel(p, byId, dups);
   const others = useMemo(
     () => persons.filter(p => p.id !== personId).sort((a, b) => a.name.localeCompare(b.name, 'id')),
     [persons, personId],
@@ -220,8 +256,16 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) { setErrors({ name: 'Nama wajib diisi' }); return; }
-    if (!form.isAlive && form.deathDate && form.birthDate && form.deathDate < form.birthDate) {
+    if (!isValidFuzzy(form.birthDate)) { setErrors({ birthDate: 'Tahun harus 4 angka' }); return; }
+    if (!form.isAlive && !isValidFuzzy(form.deathDate)) { setErrors({ deathDate: 'Tahun harus 4 angka' }); return; }
+    if (!form.isAlive && deathBeforeBirth(form.birthDate, form.deathDate)) {
       setErrors({ deathDate: 'Tanggal wafat tidak boleh sebelum tanggal lahir' });
+      return;
+    }
+    // Nama kembar: minta konfirmasi agar tidak tidak sengaja membuat orang ganda.
+    const nameChanged = !person || !sameName(person.name, form.name);
+    const twins = nameChanged ? persons.filter(p => p.id !== personId && sameName(p.name, form.name)) : [];
+    if (twins.length && !confirm(`Sudah ada nama yang sama:\n${twins.map(p => `• ${personLabel(p, byId, new Set([p.name.trim().toLocaleLowerCase('id')]))}`).join('\n')}\n\nTetap simpan sebagai orang yang berbeda?`)) {
       return;
     }
     setSubmitting(true);
@@ -312,11 +356,8 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
           </div>
 
           <div className="pf-row">
-            <div className="pf-field">
-              <label htmlFor="pf-bd">Tanggal lahir</label>
-              <input id="pf-bd" type="date" max={today()} value={form.birthDate}
-                onChange={e => set('birthDate', e.target.value)} />
-            </div>
+            <DateField id="pf-bd" text="Tanggal lahir" value={form.birthDate} error={errors.birthDate}
+              onChange={v => set('birthDate', v)} />
             <div className="pf-field">
               <label htmlFor="pf-bp">Tempat lahir</label>
               <input id="pf-bp" value={form.birthPlace} onChange={e => set('birthPlace', e.target.value)} />
@@ -325,12 +366,8 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
 
           {!form.isAlive && (
             <div className="pf-row">
-              <div className="pf-field">
-                <label htmlFor="pf-dd">Tanggal wafat</label>
-                <input id="pf-dd" type="date" max={today()} value={form.deathDate}
-                  onChange={e => set('deathDate', e.target.value)} />
-                {errors.deathDate && <span className="pf-error">{errors.deathDate}</span>}
-              </div>
+              <DateField id="pf-dd" text="Tanggal wafat" value={form.deathDate} error={errors.deathDate}
+                onChange={v => set('deathDate', v)} />
               <div className="pf-field">
                 <label htmlFor="pf-dp">Tempat wafat</label>
                 <input id="pf-dp" value={form.deathPlace} onChange={e => set('deathPlace', e.target.value)} />
@@ -340,16 +377,16 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
 
           <fieldset className="pf-group">
             <legend>Hubungan keluarga</legend>
-            <ParentSelect id="pf-father" text="Ayah" value={form.fatherId} options={fathers}
+            <ParentSelect id="pf-father" text="Ayah" value={form.fatherId} options={fathers} labelOf={labelOf}
               onChange={v => set('fatherId', v)} />
-            <ParentSelect id="pf-mother" text="Ibu" value={form.motherId} options={mothers}
+            <ParentSelect id="pf-mother" text="Ibu" value={form.motherId} options={mothers} labelOf={labelOf}
               onChange={v => set('motherId', v)} />
-            <MultiPicker title="Pasangan" selected={form.spouseIds} options={spouseOptions} byId={byId}
+            <MultiPicker title="Pasangan" labelOf={labelOf} selected={form.spouseIds} options={spouseOptions} byId={byId}
               onChange={ids => setForm(x => ({ ...x, spouseIds: ids, divorcedIds: x.divorcedIds.filter(d => ids.includes(d)) }))}
               emptyText="Belum ada pasangan."
               flagged={form.divorcedIds} flagLabel="Cerai"
               onFlag={id => set('divorcedIds', form.divorcedIds.includes(id) ? form.divorcedIds.filter(d => d !== id) : [...form.divorcedIds, id])} />
-            <MultiPicker title="Anak" selected={form.childIds} options={childOptions} byId={byId}
+            <MultiPicker title="Anak" labelOf={labelOf} selected={form.childIds} options={childOptions} byId={byId}
               onChange={ids => set('childIds', ids)} emptyText="Belum ada anak." />
           </fieldset>
 

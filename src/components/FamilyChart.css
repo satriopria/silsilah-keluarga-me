@@ -38,8 +38,10 @@
 .silsilah-badan > .f3 { position: absolute; inset: 0; font-family: inherit; }
 .silsilah .f3 .f3-nav-cont { display: none; }
 
+.silsilah-aksi { position: absolute; right: 8px; bottom: 8px; z-index: 5; display: flex; gap: 6px; }
+.silsilah-galat { position: absolute; left: 8px; right: 8px; bottom: 46px; z-index: 5; margin: 0; padding: 6px 8px; font-size: 11.5px; color: #8f2a2a; background: #fbeaea; border-radius: 8px; }
+.silsilah-paskan:disabled { opacity: .6; cursor: default; }
 .silsilah-paskan {
-  position: absolute; right: 8px; bottom: 8px; z-index: 5;
   height: 30px; padding: 0 12px; font: inherit; font-size: 12px; font-weight: 600;
   color: #2c4a3b; background: #fff; border: 1px solid #cfd9d2; border-radius: 8px; cursor: pointer;
 }
@@ -83,7 +85,7 @@
   font-size: 11px; font-weight: 600; line-height: 13px; overflow-wrap: anywhere;
   -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.silsilah .kartu-tahun { margin-top: 1px; font-size: 9.5px; line-height: 11px; color: var(--samar); font-variant-numeric: tabular-nums; }
+.silsilah .kartu-tahun { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; margin-top: 1px; font-size: 9.5px; line-height: 11px; color: var(--samar); font-variant-numeric: tabular-nums; }
 
 /* ---------- Kontrol (opsional) ---------- */
 .family-chart-controls { position: absolute; top: 8px; right: 8px; z-index: 10; display: flex; gap: 6px; }
