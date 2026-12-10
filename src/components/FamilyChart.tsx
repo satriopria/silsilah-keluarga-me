@@ -16,7 +16,7 @@ interface FamilyChartProps {
 // Jarak titik tengah antarkartu. Kartu berukuran 116 x 44 (lihat CSS).
 // Mode 'fan' = horizontal: x = jarak antargenerasi, y = jarak antarsaudara.
 const SPACING = {
-  tree: { x: 128, y: 72 },
+  tree: { x: 138, y: 72 },
   fan: { x: 150, y: 58 },
 };
 
@@ -137,14 +137,43 @@ function makeCardHtml(focusId: string) {
   };
 }
 
-/** Garis pasangan yang sudah bercerai digambar putus-putus (kelas dipasang setelah setiap updateTree). */
-function markDivorcedLinks(root: HTMLElement) {
+const CARD_HALF_H = 22; // setengah tinggi kartu (44px)
+const supportsCssPath = typeof CSS !== 'undefined' && CSS.supports?.('d', 'path("M0 0")');
+
+/** Jalur melengkung di atas kartu: dari tengah-atas `x1` ke tengah-atas `x2` pada tinggi `lift`. */
+function arcPath(x1: number, x2: number, y: number, lift: number): string {
+  const top = y - CARD_HALF_H;
+  const peak = top - lift;
+  const dir = x2 > x1 ? 1 : -1;
+  const r = Math.min(7, lift, Math.abs(x2 - x1) / 2);
+  return `M${x1},${top} V${peak + r} Q${x1},${peak} ${x1 + dir * r},${peak} H${x2 - dir * r} `
+    + `Q${x2},${peak} ${x2},${peak + r} V${top}`;
+}
+
+/**
+ * Dipasang setelah setiap updateTree:
+ * 1. Garis ke pasangan ke-2 dst. dibelokkan melengkung di atas kartu, tiap pasangan dengan
+ *    ketinggian sendiri, supaya tidak menumpuk di bawah kartu pasangan lain (tampak seperti rantai).
+ * 2. Pasangan yang sudah bercerai diberi kelas `link--cerai` (garis putus-putus).
+ */
+function markSpouseLinks(root: HTMLElement) {
   root.querySelectorAll<SVGPathElement>('path.link').forEach(path => {
     const link = (path as any).__data__;
-    const a = link?.source?.data?.data;
-    const b = link?.target?.data;
-    const divorced = !!link?.spouse && Array.isArray(a?.divorced) && !!b?.id && a.divorced.includes(b.id);
+    if (!link?.spouse) { path.style.removeProperty('d'); return; }
+
+    const a = link.source?.data?.data;
+    const b = link.target?.data;
+    const divorced = Array.isArray(a?.divorced) && !!b?.id && a.divorced.includes(b.id);
     path.classList.toggle('link--cerai', divorced);
+
+    const order = Array.isArray(link.source?.spouses) ? link.source.spouses.indexOf(link.target) : 0;
+    if (order > 0 && !link.is_ancestry && supportsCssPath) {
+      const lift = 12 + (order - 1) * 9;
+      // CSS `d` mengalahkan atribut d yang terus ditulis ulang oleh animasi family-chart.
+      path.style.setProperty('d', `path("${arcPath(link.source.x, link.target.x, link.source.y, lift)}")`);
+    } else {
+      path.style.removeProperty('d');
+    }
   });
 }
 
@@ -178,7 +207,7 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
       .setOnCardClick((_e: Event, d: any) => pickRef.current(d.data.id));
     chart.updateMainId(mainId);
     chart.updateTree({ initial: true });
-    markDivorcedLinks(el);
+    markSpouseLinks(el);
 
     // Pohon besar yang dipaskan jadi terlalu kecil: tampilkan skala nyaman dan biarkan digeser.
     const dim = chart.store.getTree()?.dim;
@@ -186,11 +215,11 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick }: {
     const fitScale = dim ? Math.min(box.width / dim.width, box.height / dim.height) : 1;
     if (fitScale < 0.55) {
       chart.updateTree({ initial: false, tree_position: 'main_to_middle', scale: 0.8, transition_time: 0 });
-      markDivorcedLinks(el);
+      markSpouseLinks(el);
     }
     fitRef.current = () => {
       chart.updateTree({ initial: false, tree_position: 'fit', transition_time: 300 });
-      markDivorcedLinks(el);
+      markSpouseLinks(el);
     };
     return () => el.replaceChildren();
   }, [data, mainId, focusId, viewMode]);
