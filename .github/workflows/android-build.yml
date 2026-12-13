@@ -37,6 +37,12 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
+      # Kunci debug tetap: tanpa ini tiap build memakai kunci baru dan Android menolak memperbarui APK yang sudah terpasang.
+      - name: Use fixed debug keystore
+        run: |
+          mkdir -p ~/.android
+          cp .github/debug.keystore ~/.android/debug.keystore
+
       - name: Build APK (Debug)
         working-directory: android
         run: |
