@@ -22,6 +22,8 @@ describe('centerSpouses', () => {
     expect(xs[2] - xs[1]).toBe(SEP);
     // titik gantung anak = tengah garis ke pasangan yang bersangkutan
     expect(kidArif.psx).toBe((arif.x + dewi.x) / 2);
+    // anak bawaan (tanpa pasangan) digantung dari posisi baru Dewi
+    expect(dewi.sx).toBe(dewi.x);
   });
 
   it('tidak mengubah orang dengan 0 atau 1 pasangan', () => {
