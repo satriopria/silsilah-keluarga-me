@@ -161,9 +161,39 @@ function arcPath(x1: number, x2: number, y: number, lift: number): string {
  *    ketinggian sendiri, supaya tidak menumpuk di bawah kartu pasangan lain (tampak seperti rantai).
  * 2. Pasangan yang sudah bercerai diberi kelas `link--cerai` (garis putus-putus).
  */
+/** Garis siku ke anak dengan tinggi garis datar `hy` sendiri (ujung membulat seperti garis bawaan family-chart). */
+function stepPath(px: number, py: number, cx: number, cy: number, hy: number): string {
+  const dx = cx - px;
+  if (Math.abs(dx) < 1) return `M${px},${py} V${cy}`;
+  const dir = dx > 0 ? 1 : -1;
+  const r = Math.min(7, Math.abs(dx) / 2, Math.abs(cy - hy), Math.abs(hy - py));
+  return `M${px},${py} V${hy - r} Q${px},${hy} ${px + dir * r},${hy} H${cx - dir * r} `
+    + `Q${cx},${hy} ${cx},${hy + r} V${cy}`;
+}
+
+/**
+ * Anak dari beberapa pasangan (termasuk anak bawaan tanpa pasangan) digantung pada ketinggian garis datar yang
+ * berbeda, supaya garis datar kelompok yang berdampingan tidak tampak menyambung.
+ */
+function staggerChildLink(path: SVGPathElement, link: any) {
+  const [parent, other] = link.source as any[];
+  const child = link.target;
+  const key = (c: any) => (parent.spouses ?? []).find((s: any) => c.data?.rels?.parents?.includes(s.data.id)) ?? parent;
+  const groups: any[] = [];
+  for (const c of parent.children ?? []) { const k = key(c); if (!groups.includes(k)) groups.push(k); }
+  if (groups.length < 2 || !supportsCssPath) { path.style.removeProperty('d'); return; }
+
+  const top = parent.y + CARD_HALF_H;                       // tepi bawah kartu orang tua
+  const levels = [top + 6, top + 14, top + 22];             // ruang antar generasi 72px, tepi atas anak di +50
+  const hy = levels[groups.indexOf(other ?? parent) % levels.length];
+  const px = typeof other?.sx === 'number' ? other.sx : parent.x;
+  path.style.setProperty('d', `path("${stepPath(px, parent.y, child.x, child.y, hy)}")`);
+}
+
 function markSpouseLinks(root: HTMLElement) {
   root.querySelectorAll<SVGPathElement>('path.link').forEach(path => {
     const link = (path as any).__data__;
+    if (Array.isArray(link?.source) && !link.is_ancestry && link.target?.data) { staggerChildLink(path, link); return; }
     if (!link?.spouse) { path.style.removeProperty('d'); return; }
 
     const a = link.source?.data?.data;
