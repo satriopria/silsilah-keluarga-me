@@ -183,10 +183,17 @@ function staggerChildLink(path: SVGPathElement, link: any) {
   for (const c of parent.children ?? []) { const k = key(c); if (!groups.includes(k)) groups.push(k); }
   if (groups.length < 2 || !supportsCssPath) { path.style.removeProperty('d'); return; }
 
+  const startX = (k: any) => (typeof k?.sx === 'number' ? k.sx : parent.x);
+  // Jangkauan datar tiap kelompok. Kelompok yang menjangkau lebih jauh diberi garis lebih tinggi (dekat orang tua),
+  // sehingga turunan anak yang lebih dekat tidak memotong garis datarnya.
+  const reach = (k: any) => Math.max(...(parent.children ?? []).filter((c: any) => key(c) === k).map((c: any) => Math.abs(c.x - startX(k))));
+  const ranked = [...groups].sort((g1, g2) => reach(g2) - reach(g1) || groups.indexOf(g1) - groups.indexOf(g2));
+
   const top = parent.y + CARD_HALF_H;                       // tepi bawah kartu orang tua
   const levels = [top + 6, top + 14, top + 22];             // ruang antar generasi 72px, tepi atas anak di +50
-  const hy = levels[groups.indexOf(other ?? parent) % levels.length];
-  const px = typeof other?.sx === 'number' ? other.sx : parent.x;
+  const mine = other ?? parent;
+  const hy = levels[ranked.indexOf(mine) % levels.length];
+  const px = startX(mine);
   path.style.setProperty('d', `path("${stepPath(px, parent.y, child.x, child.y, hy)}")`);
 }
 

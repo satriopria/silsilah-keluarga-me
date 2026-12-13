@@ -43,6 +43,8 @@ export function centerSpouses(tree: LayoutNode[], sep: number): void {
     const at = Math.floor(n / 2); // orang ini di tengah; pasangan terakhir (bila ganjil) di sisi kanan
     const row: LayoutNode[] = [...ordered.slice(0, at), d, ...ordered.slice(at)];
     row.forEach((node, i) => { node.x = center + (i - n / 2) * sep; });
+    d.sx = d.x; // titik gantung anak bawaan (tanpa pasangan) ikut posisi baru orang ini
+    d.sy = d.y;
 
     const beside = new Set([row[at - 1], row[at + 1]].filter(Boolean));
     for (const sp of spouses) {
