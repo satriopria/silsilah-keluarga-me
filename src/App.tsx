@@ -1,3 +1,4 @@
+import { APP_VERSION } from './utils/appVersion';
 import { useState, useEffect, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useFamilyStore } from './store/useFamilyStore';
@@ -140,6 +141,7 @@ function App() {
                     <button style={{width: '100%', padding: '16px', textAlign: 'left', display: 'block'}} onClick={() => { setTheme(theme === 'light' ? 'dark' : 'light'); setShowSettings(false); }}>{theme === 'light' ? '🌙 Mode Gelap' : '☀️ Mode Terang'}</button>
                     <hr />
                     <button style={{width: '100%', padding: '16px', textAlign: 'left', display: 'block'}} onClick={() => { if(confirm('Hapus SEMUA data?')) { localStorage.clear(); location.reload(); } }}>🗑️ Reset Semua Data</button>
+                    <div style={{ padding: '10px 16px', fontSize: 12, opacity: 0.6 }}>Versi: {APP_VERSION}</div>
                 </div>
               </div>
             </div>
