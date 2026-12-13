@@ -184,10 +184,11 @@ function staggerChildLink(path: SVGPathElement, link: any) {
   if (groups.length < 2 || !supportsCssPath) { path.style.removeProperty('d'); return; }
 
   const startX = (k: any) => (typeof k?.sx === 'number' ? k.sx : parent.x);
-  // Jangkauan datar tiap kelompok. Kelompok yang menjangkau lebih jauh diberi garis lebih tinggi (dekat orang tua),
+  // Jangkauan datar tiap kelompok pasangan: yang menjangkau lebih jauh diberi garis lebih tinggi (dekat orang tua),
   // sehingga turunan anak yang lebih dekat tidak memotong garis datarnya.
   const reach = (k: any) => Math.max(...(parent.children ?? []).filter((c: any) => key(c) === k).map((c: any) => Math.abs(c.x - startX(k))));
-  const ranked = [...groups].sort((g1, g2) => reach(g2) - reach(g1) || groups.indexOf(g1) - groups.indexOf(g2));
+  // Anak bawaan selalu paling tinggi; kelompok pasangan di bawahnya, yang menjangkau lebih jauh lebih tinggi.
+  const ranked = [...groups].sort((g1, g2) => (g1 === parent ? -1 : 0) - (g2 === parent ? -1 : 0) || reach(g2) - reach(g1) || groups.indexOf(g1) - groups.indexOf(g2));
 
   const top = parent.y + CARD_HALF_H;                       // tepi bawah kartu orang tua
   const levels = [top + 6, top + 14, top + 22];             // ruang antar generasi 72px, tepi atas anak di +50
@@ -274,6 +275,17 @@ function ChartPanel({ data, mainId, focusId, viewMode, onPick, title }: {
         const idx = (id: string) => { const i = order.indexOf(id); return i < 0 ? 999 : i; };
         const female = d.data?.gender !== 'M';
         d.rels.spouses?.sort((a: string, b: string) => (female ? idx(b) - idx(a) : idx(a) - idx(b)));
+      });
+      // Orang dengan 2+ pasangan: anak bawaan (orang tua lainnya tidak diinput) di ujung kanan, setelah anak dari pasangan.
+      chart.setModifyTreeHierarchy((root: any, isAncestry: boolean) => {
+        if (isAncestry) return;
+        root.each((n: any) => {
+          const spouseIds: string[] = n.data?.rels?.spouses ?? [];
+          // Dengan satu pasangan, urutan bawaan family-chart sudah menaruh anak bawaan di ujung yang jauh dari pasangan.
+          if (!n.children || n.children.length < 2 || spouseIds.length < 2) return;
+          const solo = (c: any) => !spouseIds.some(id => c.data?.rels?.parents?.includes(id));
+          n.children = [...n.children.filter((c: any) => !solo(c)), ...n.children.filter(solo)];
+        });
       });
       chart.beforeUpdate = () => centerSpouses(chart.store.getTree()?.data ?? [], spacing.x);
     }
