@@ -1,3 +1,4 @@
+import { displayName, duplicateNames } from '../utils/personLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createChart, formatData } from 'family-chart';
 import type { Person } from '../db/database';
@@ -27,7 +28,7 @@ type Rels = { parents: string[]; spouses: string[]; children: string[] };
 type Group = { mainId: string; name: string; size: number };
 type ChartPerson = {
   id: string;
-  data: { gender: 'M' | 'F'; name: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[]; spouseOrder: string[] };
+  data: { gender: 'M' | 'F'; name: string; title: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[]; spouseOrder: string[] };
   rels: Rels;
 };
 
@@ -120,6 +121,7 @@ function makeCardHtml(focusId: string) {
   return (d: any) => {
     const p = d.data.data;
     const name = p.name || 'Tanpa nama';
+    const title = p.title || name;
     const initials = String(name).trim().split(/\s+/).slice(0, 2)
       .map((w: string) => w.charAt(0).toUpperCase()).join('');
     const born = getYear(p.birthDate);
@@ -127,7 +129,9 @@ function makeCardHtml(focusId: string) {
     const years = died ? `${born ?? '?'}–${died}` : born ?? '';
     const status = p.deceased ? `${p.gender === 'F' ? 'Almh.' : 'Alm.'} ${years}`.trim() : years;
     // Panggilan ikut tampil di baris kedua (membantu membedakan nama yang sama).
-    const label = [p.nickname ? `“${p.nickname}”` : '', status].filter(Boolean).join(' · ');
+    // (Nama kembar sudah memuat panggilan di judul kartu, jadi tidak diulang.)
+    const showNick = p.nickname && title === name;
+    const label = [showNick ? `“${p.nickname}”` : '', status].filter(Boolean).join(' · ');
     const photo = p.avatar
       ? `<img src="${escapeHtml(p.avatar)}" alt="" loading="lazy">`
       : escapeHtml(initials);
@@ -135,7 +139,7 @@ function makeCardHtml(focusId: string) {
       <div class="card-inner kartu ${p.gender === 'M' ? 'kartu--l' : 'kartu--p'} ${p.deceased ? 'kartu--wafat' : ''} ${d.data.id === focusId ? 'kartu--fokus' : ''}">
         <div class="kartu-foto">${photo}</div>
         <div class="kartu-teks">
-          <div class="kartu-nama">${escapeHtml(name)}</div>
+          <div class="kartu-nama">${escapeHtml(title)}</div>
           ${label ? `<div class="kartu-tahun">${escapeHtml(label)}</div>` : ''}
         </div>
       </div>`;
@@ -346,11 +350,13 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
     (async () => {
       const list = await getAllPersons();
       const r = buildRels(list);
+      const dups = duplicateNames(list);
       const data: ChartPerson[] = await Promise.all(list.map(async p => ({
         id: p.id,
         data: {
           gender: (p.gender === 'male' ? 'M' : 'F') as 'M' | 'F',
           name: p.name,
+          title: displayName(p, dups),
           nickname: p.nickname,
           birthDate: p.birthDate,
           deathDate: p.deathDate,
