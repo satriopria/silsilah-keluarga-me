@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Person } from '../db/database';
-import { displayName, duplicateNames, parentHint, personLabel } from './personLabel';
+import { displayName, dupHint, duplicateNames, parentHint, personLabel } from './personLabel';
 
 const mk = (id: string, name: string, x: Partial<Person> = {}): Person => ({
   id, name, gender: 'male', isAlive: true, spouseIds: [], divorcedIds: [], childIds: [], generation: 0,
@@ -45,5 +45,28 @@ describe('displayName', () => {
   it('personLabel memuat panggilan untuk nama kembar', () => {
     const a: any = { id: '1', name: 'Ahmad', nickname: 'Mad', birthDate: '1965' };
     expect(personLabel(a, new Map(), dups)).toBe('Ahmad (Mad) · 1965');
+  });
+});
+
+describe('dupHint dengan alamat', () => {
+  const byId = new Map<string, Person>();
+  const dups = new Set(['ahmad']);
+  it('alamat ikut membedakan nama kembar', () => {
+    const p = mk('1', 'Ahmad', { address: 'Jl. Mawar 3, Pare' });
+    expect(dupHint(p, byId)).toBe('Jl. Mawar 3, Pare');
+    expect(personLabel(p, byId, dups)).toBe('Ahmad · Jl. Mawar 3, Pare');
+  });
+  it('digabung dengan keterangan orang tua bila ada keduanya', () => {
+    const ortu = mk('f', 'Sutijono');
+    const p = mk('1', 'Ahmad', { fatherId: 'f', address: 'Pare' });
+    expect(dupHint(p, new Map([['f', ortu]]))).toBe('anak Sutijono · Pare');
+  });
+  it('alamat panjang dipotong', () => {
+    const p = mk('1', 'Ahmad', { address: 'x'.repeat(80) });
+    expect(dupHint(p, byId).length).toBeLessThanOrEqual(40);
+  });
+  it('tanpa alamat dan tanpa orang tua tetap memakai tempat lahir', () => {
+    const p = mk('1', 'Ahmad', { birthPlace: 'Kediri' });
+    expect(personLabel(p, byId, dups)).toBe('Ahmad · lahir di Kediri');
   });
 });

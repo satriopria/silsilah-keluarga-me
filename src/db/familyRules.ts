@@ -131,7 +131,7 @@ export function planSave(all: Person[], draft: Partial<Person>, opts: { id: stri
   if (has(draft, 'name')) self.name = String(draft.name ?? '').trim();
   if (has(draft, 'gender')) self.gender = draft.gender as Person['gender'];
   if (has(draft, 'isAlive')) self.isAlive = !!draft.isAlive;
-  for (const key of ['nickname', 'birthDate', 'deathDate', 'birthPlace', 'deathPlace', 'bio', 'photoPath'] as const) {
+  for (const key of ['nickname', 'birthDate', 'deathDate', 'birthPlace', 'deathPlace', 'address', 'bio', 'photoPath'] as const) {
     if (has(draft, key)) self[key] = cleanText(draft[key]);
   }
   if (!self.name) throw new RelationError('Nama wajib diisi.');

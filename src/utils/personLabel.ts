@@ -24,6 +24,13 @@ export function parentHint(p: Person, byId: Map<string, Person>): string {
   return names.length ? `anak ${names.join(' & ')}` : '';
 }
 
+const shorten = (t: string, n = 40) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+
+/** Pembeda orang bernama sama: orang tua dan alamat (bila ada), mis. "anak Sutijono · Jl. Mawar 3". */
+export function dupHint(p: Person, byId: Map<string, Person>): string {
+  return [parentHint(p, byId), p.address?.trim() ? shorten(p.address.trim()) : ''].filter(Boolean).join(' · ');
+}
+
 /** Label yang membedakan orang bernama sama: "Ahmad (1965) · anak Sutijono". */
 export function personLabel(p: Person, byId: Map<string, Person>, dups: Set<string>): string {
   const y = yearLabel(p.birthDate);
@@ -31,6 +38,6 @@ export function personLabel(p: Person, byId: Map<string, Person>, dups: Set<stri
   // Bila sudah ada kurung panggilan, tahun dipisah titik tengah agar tidak ada kurung ganda.
   const base = shown !== p.name ? `${shown}${y ? ` · ${y}` : ''}` : `${p.name}${y ? ` (${y})` : ''}`;
   if (!dups.has(p.name.trim().toLocaleLowerCase('id'))) return base;
-  const hint = parentHint(p, byId) || (p.birthPlace ? `lahir di ${p.birthPlace}` : '');
+  const hint = dupHint(p, byId) || (p.birthPlace ? `lahir di ${p.birthPlace}` : '');
   return hint ? `${base} · ${hint}` : base;
 }

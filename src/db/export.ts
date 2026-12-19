@@ -101,7 +101,7 @@ function coercePerson(raw: any, index: number, now: string): Person {
     id: raw.id, name: raw.name.trim(), gender: raw.gender,
     nickname: raw.nickname || undefined,
     birthDate: raw.birthDate || undefined, deathDate: raw.deathDate || undefined,
-    birthPlace: raw.birthPlace || undefined, deathPlace: raw.deathPlace || undefined,
+    birthPlace: raw.birthPlace || undefined, deathPlace: raw.deathPlace || undefined, address: raw.address || undefined,
     isAlive: typeof raw.isAlive === 'boolean' ? raw.isAlive : !raw.deathDate,
     bio: raw.bio || undefined, photoPath: raw.photoPath || undefined,
     fatherId: raw.fatherId || undefined, motherId: raw.motherId || undefined,
