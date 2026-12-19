@@ -116,8 +116,8 @@ export async function pickImage(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
+    // Tanpa atribut `capture`: dengan itu Android langsung membuka kamera dan galeri tidak bisa dipilih.
     input.accept = 'image/*';
-    input.capture = 'environment';
     input.onchange = (e) => {
       const file = (e.target as HTMLInputElement).files?.[0] || null;
       resolve(file);
@@ -127,15 +127,15 @@ export async function pickImage(): Promise<File | null> {
 }
 
 export function validateImageFile(file: File): { valid: boolean; error?: string } {
-  const maxSize = 10 * 1024 * 1024;
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+  // Foto dipotong dan dikecilkan sebelum disimpan, jadi foto asli besar dari kamera HP tidak masalah.
+  const maxSize = 40 * 1024 * 1024;
 
-  if (!allowedTypes.includes(file.type)) {
-    return { valid: false, error: 'Format file tidak didukung. Gunakan JPG, PNG, WebP, atau HEIC.' };
+  if (!file.type.startsWith('image/')) {
+    return { valid: false, error: 'Berkas bukan gambar. Pilih foto dari galeri.' };
   }
 
   if (file.size > maxSize) {
-    return { valid: false, error: 'Ukuran file terlalu besar. Maksimal 10 MB.' };
+    return { valid: false, error: 'Ukuran foto terlalu besar. Maksimal 40 MB.' };
   }
 
   return { valid: true };

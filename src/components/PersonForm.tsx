@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFamilyStore } from '../store/useFamilyStore';
+import { PhotoCropper } from './PhotoCropper';
 import { pickImage, validateImageFile, savePhoto, getPhotoUrl } from '../utils/fileStorage';
 import type { Person } from '../db/database';
 import { dateMode, deathBeforeBirth, isValidFuzzy, yearOf, type DateMode } from '../utils/fuzzyDate';
@@ -192,6 +193,7 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
   const [initial] = useState<FormData>(() => (person ? fromPerson(person) : EMPTY));
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [cropSource, setCropSource] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -251,8 +253,13 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
     const check = validateImageFile(f);
     if (!check.valid) { setErrors(e => ({ ...e, photo: check.error || 'Foto tidak valid' })); return; }
     setErrors(e => { const { photo: _p, ...rest } = e; return rest; });
-    setPhotoFile(f);
-    setPhotoPreview(URL.createObjectURL(f));
+    setCropSource(f); // dipotong dulu; hasilnya baru menjadi foto anggota
+  };
+
+  const onCropped = (cropped: File) => {
+    setCropSource(null);
+    setPhotoFile(cropped);
+    setPhotoPreview(prev => { if (prev?.startsWith('blob:')) URL.revokeObjectURL(prev); return URL.createObjectURL(cropped); });
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -414,6 +421,7 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
           </button>
         </footer>
       </form>
+      {cropSource && <PhotoCropper file={cropSource} onCancel={() => setCropSource(null)} onDone={onCropped} />}
     </div>
   );
 }
