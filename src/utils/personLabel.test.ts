@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Person } from '../db/database';
-import { duplicateNames, parentHint, personLabel } from './personLabel';
+import { displayName, duplicateNames, parentHint, personLabel } from './personLabel';
 
 const mk = (id: string, name: string, x: Partial<Person> = {}): Person => ({
   id, name, gender: 'male', isAlive: true, spouseIds: [], divorcedIds: [], childIds: [], generation: 0,
@@ -27,5 +27,23 @@ describe('personLabel', () => {
   });
   it('parentHint kosong tanpa orang tua', () => {
     expect(parentHint(ps[4], byId)).toBe('');
+  });
+});
+
+describe('displayName', () => {
+  const dups = new Set(['ahmad']);
+  it('nama kembar + panggilan → "Nama (panggilan)"', () => {
+    expect(displayName({ name: 'Ahmad', nickname: 'Mad' }, dups)).toBe('Ahmad (Mad)');
+  });
+  it('nama tidak kembar tetap polos', () => {
+    expect(displayName({ name: 'Budi', nickname: 'Bud' }, dups)).toBe('Budi');
+  });
+  it('tanpa panggilan, atau panggilan sama dengan nama, tidak diberi kurung', () => {
+    expect(displayName({ name: 'Ahmad' }, dups)).toBe('Ahmad');
+    expect(displayName({ name: 'Ahmad', nickname: ' ahmad ' }, dups)).toBe('Ahmad');
+  });
+  it('personLabel memuat panggilan untuk nama kembar', () => {
+    const a: any = { id: '1', name: 'Ahmad', nickname: 'Mad', birthDate: '1965' };
+    expect(personLabel(a, new Map(), dups)).toBe('Ahmad (Mad) · 1965');
   });
 });
