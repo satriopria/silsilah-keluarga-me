@@ -15,6 +15,7 @@ interface FormData {
   isAlive: boolean;
   birthDate: string;
   birthPlace: string;
+  address: string;
   deathDate: string;
   deathPlace: string;
   bio: string;
@@ -33,7 +34,7 @@ interface Props {
 
 const EMPTY: FormData = {
   name: '', nickname: '', gender: 'male', isAlive: true,
-  birthDate: '', birthPlace: '', deathDate: '', deathPlace: '', bio: '',
+  birthDate: '', birthPlace: '', address: '', deathDate: '', deathPlace: '', bio: '',
   fatherId: '', motherId: '', spouseIds: [], divorcedIds: [], childIds: [],
 };
 
@@ -85,6 +86,7 @@ function fromPerson(p: Person): FormData {
     isAlive: p.isAlive,
     birthDate: p.birthDate || '',
     birthPlace: p.birthPlace || '',
+    address: p.address || '',
     deathDate: p.deathDate || '',
     deathPlace: p.deathPlace || '',
     bio: p.bio || '',
@@ -280,6 +282,7 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
         isAlive: form.isAlive,
         birthDate: form.birthDate || undefined,
         birthPlace: form.birthPlace.trim() || undefined,
+        address: form.address.trim() || undefined,
         deathDate: form.isAlive ? undefined : form.deathDate || undefined,
         deathPlace: form.isAlive ? undefined : form.deathPlace.trim() || undefined,
         bio: form.bio.trim() || undefined,
@@ -362,6 +365,12 @@ export function PersonForm({ person, onClose, onSuccess }: Props) {
               <label htmlFor="pf-bp">Tempat lahir</label>
               <input id="pf-bp" value={form.birthPlace} onChange={e => set('birthPlace', e.target.value)} />
             </div>
+          </div>
+
+          <div className="pf-field">
+            <label htmlFor="pf-addr">Alamat <span className="pf-opt">(opsional; membedakan nama yang sama)</span></label>
+            <input id="pf-addr" value={form.address} autoComplete="off" placeholder="Dusun/Desa, Kecamatan, Kota"
+              onChange={e => set('address', e.target.value)} />
           </div>
 
           {!form.isAlive && (

@@ -318,3 +318,27 @@ describe('pasangan cerai', () => {
     expect((await byName('Istri')).divorcedIds).toEqual([a.id]);
   });
 });
+
+describe('alamat', () => {
+  it('tersimpan apa adanya (dirapikan), kosong menjadi NULL, dan bisa diubah', async () => {
+    await add('Rina', { address: '  Jl. Mawar 3, Pare  ' });
+    await add('Sita', { address: '   ' });
+    expect((await byName('Rina')).address).toBe('Jl. Mawar 3, Pare');
+    expect((await byName('Sita')).address).toBeUndefined();
+    expect((await rows()).find(r => r.name === 'Sita').address).toBeNull();
+
+    const rina = await byName('Rina');
+    await repo.updatePerson(rina.id, { address: 'Dusun Krajan' } as any);
+    expect((await byName('Rina')).address).toBe('Dusun Krajan');
+    await repo.updatePerson(rina.id, { address: '' } as any);
+    expect((await byName('Rina')).address).toBeUndefined();
+  });
+
+  it('ikut backup: ekspor lalu impor mengembalikan alamat', async () => {
+    await add('Rina', { address: 'Jl. Mawar 3' });
+    const json = await exp.exportToJson();
+    await repo.createPerson({ ...base, name: 'Lain' } as any);
+    await exp.importFromJson(json);
+    expect((await byName('Rina')).address).toBe('Jl. Mawar 3');
+  });
+});

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { Person } from '../db/database';
 import { yearLabel } from '../utils/fuzzyDate';
-import { duplicateNames, parentHint } from '../utils/personLabel';
+import { dupHint, duplicateNames } from '../utils/personLabel';
 import './PersonList.css';
 
 function meta(p: Person, hint: string): string {
@@ -20,7 +20,7 @@ export function PersonList({ persons, onSelect }: { persons: Person[]; onSelect:
     <ul className="pl-list">
       {sorted.map(p => {
         // Nama kembar diberi keterangan orang tua agar bisa dibedakan.
-        const text = meta(p, dups.has(p.name.trim().toLocaleLowerCase('id')) ? parentHint(p, byId) : '');
+        const text = meta(p, dups.has(p.name.trim().toLocaleLowerCase('id')) ? dupHint(p, byId) : '');
         return (
           <li key={p.id}>
             <button type="button" className={`pl-row ${p.gender === 'female' ? 'f' : 'm'} ${p.isAlive ? '' : 'wafat'}`}

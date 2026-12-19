@@ -151,4 +151,25 @@ describe('PersonForm', () => {
     expect((await persistedRows()).filter(r => r.name.toLowerCase() === 'sugiarto')).toHaveLength(2);
     confirmSpy.mockRestore();
   });
+
+  it('kolom Alamat tersimpan, dan muncul sebagai pembeda di peringatan nama kembar', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { onClose } = open();
+    await userEvent.type(screen.getByLabelText('Nama lengkap'), 'Budi Baru');
+    await userEvent.type(screen.getByLabelText(/Alamat/), 'Jl. Mawar 3, Pare');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect((await persistedRows()).find(r => r.name === 'Budi Baru').address).toBe('Jl. Mawar 3, Pare');
+    confirmSpy.mockRestore();
+
+    // Orang kedua bernama sama: peringatan menyebut alamat orang pertama.
+    const spy2 = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await useFamilyStore.getState().loadAll();
+    document.body.innerHTML = '';
+    open();
+    await userEvent.type(screen.getByLabelText('Nama lengkap'), 'budi baru');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+    expect(spy2).toHaveBeenCalledWith(expect.stringContaining('Jl. Mawar 3, Pare'));
+    spy2.mockRestore();
+  });
 });

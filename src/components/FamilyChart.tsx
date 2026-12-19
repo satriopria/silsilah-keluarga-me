@@ -28,7 +28,7 @@ type Rels = { parents: string[]; spouses: string[]; children: string[] };
 type Group = { mainId: string; name: string; size: number };
 type ChartPerson = {
   id: string;
-  data: { gender: 'M' | 'F'; name: string; title: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[]; spouseOrder: string[] };
+  data: { gender: 'M' | 'F'; name: string; title: string; address?: string; nickname?: string; birthDate?: string; deathDate?: string; avatar?: string; deceased: boolean; divorced: string[]; spouseOrder: string[] };
   rels: Rels;
 };
 
@@ -131,7 +131,7 @@ function makeCardHtml(focusId: string) {
     // Panggilan ikut tampil di baris kedua (membantu membedakan nama yang sama).
     // (Nama kembar sudah memuat panggilan di judul kartu, jadi tidak diulang.)
     const showNick = p.nickname && title === name;
-    const label = [showNick ? `“${p.nickname}”` : '', status].filter(Boolean).join(' · ');
+    const label = [showNick ? `“${p.nickname}”` : '', p.address, status].filter(Boolean).join(' · ');
     const photo = p.avatar
       ? `<img src="${escapeHtml(p.avatar)}" alt="" loading="lazy">`
       : escapeHtml(initials);
@@ -357,6 +357,8 @@ export function FamilyChart({ rootPersonId, viewMode, onPersonClick, className =
           gender: (p.gender === 'male' ? 'M' : 'F') as 'M' | 'F',
           name: p.name,
           title: displayName(p, dups),
+          // Alamat hanya ikut tampil di kartu untuk nama kembar (pembeda).
+          address: dups.has(p.name.trim().toLocaleLowerCase('id')) && p.address?.trim() ? p.address.trim().slice(0, 28) : undefined,
           nickname: p.nickname,
           birthDate: p.birthDate,
           deathDate: p.deathDate,

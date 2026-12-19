@@ -4,7 +4,7 @@ import type { Person } from '../db/database';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 import { yearLabel } from '../utils/fuzzyDate';
-import { duplicateNames, parentHint } from '../utils/personLabel';
+import { dupHint, duplicateNames } from '../utils/personLabel';
 
 export function SearchBar({ onSelect }: { onSelect: (person: Person) => void }) {
   const { persons } = useFamilyStore();
@@ -54,7 +54,7 @@ export function SearchBar({ onSelect }: { onSelect: (person: Person) => void }) 
               <button type="button" role="option" aria-selected="false" onPointerDown={e => { e.preventDefault(); pick(p); }}>
                 <span className={`cari-titik ${p.gender === 'male' ? 'l' : 'p'}`} aria-hidden="true" />
                 <span className="cari-nama">{p.name}{p.nickname ? ` (${p.nickname})` : ''}</span>
-                <span className="cari-tahun">{[yearLabel(p.birthDate), dups.has(p.name.trim().toLocaleLowerCase('id')) ? parentHint(p, byId) : ''].filter(Boolean).join(' · ')}</span>
+                <span className="cari-tahun">{[yearLabel(p.birthDate), dups.has(p.name.trim().toLocaleLowerCase('id')) ? dupHint(p, byId) : ''].filter(Boolean).join(' · ')}</span>
               </button>
             </li>
           ))}

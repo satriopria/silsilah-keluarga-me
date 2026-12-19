@@ -113,6 +113,12 @@ export function PersonDetail({ person, onClose }: PersonDetailProps) {
                     <span className="value">{formatDateId(person.birthDate)} {person.birthPlace ? `, ${person.birthPlace}` : ''}</span>
                   </div>
                 )}
+                {person.address && (
+                  <div className="info-row">
+                    <span className="label">Alamat:</span>
+                    <span className="value">{person.address}</span>
+                  </div>
+                )}
                 {person.deathDate && (
                   <div className="info-row">
                     <span className="label">Wafat:</span>

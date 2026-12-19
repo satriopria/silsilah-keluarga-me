@@ -15,6 +15,8 @@ export interface Person {
   deathDate?: string;
   birthPlace?: string;
   deathPlace?: string;
+  /** Alamat tempat tinggal (opsional); ikut membedakan orang bernama sama. */
+  address?: string;
   isAlive: boolean;
   bio?: string;
   nickname?: string;
@@ -60,6 +62,7 @@ const SCHEMA = `
     death_date TEXT,
     birth_place TEXT,
     death_place TEXT,
+    address TEXT,
     is_alive INTEGER NOT NULL DEFAULT 1,
     bio TEXT,
     photo_path TEXT,
@@ -115,7 +118,7 @@ const SCHEMA = `
  * jumlah placeholder dan nilai tidak mungkin lagi tidak cocok.
  */
 const PERSON_COLUMNS = [
-  'id', 'name', 'nickname', 'gender', 'birth_date', 'death_date', 'birth_place', 'death_place',
+  'id', 'name', 'nickname', 'gender', 'birth_date', 'death_date', 'birth_place', 'death_place', 'address',
   'is_alive', 'bio', 'photo_path', 'father_id', 'mother_id', 'spouse_id', 'spouse_ids', 'divorced_ids', 'child_ids',
   'generation', 'created_at', 'updated_at',
 ] as const;
@@ -139,6 +142,7 @@ function personRow(p: Person): Record<PersonColumn, string | number | null> {
     death_date: t(p.deathDate),
     birth_place: t(p.birthPlace),
     death_place: t(p.deathPlace),
+    address: t(p.address),
     is_alive: p.isAlive ? 1 : 0,
     bio: t(p.bio),
     photo_path: t(p.photoPath),
@@ -220,6 +224,15 @@ export function initDatabase(): Promise<SQLiteDBConnection> {
     } catch (error) {
       console.warn('Multi-pasangan migration skipped:', error);
     }
+    // Migrasi database lama: kolom alamat.
+    try {
+      const columns = (await connection.query('PRAGMA table_info(persons)')).values?.map((v: any) => v.name) || [];
+      if (!columns.includes('address')) {
+        await connection.execute('ALTER TABLE persons ADD COLUMN address TEXT');
+      }
+    } catch (error) {
+      console.warn('Address migration skipped:', error);
+    }
     // Migrasi database lama: kolom status cerai.
     try {
       const columns = (await connection.query('PRAGMA table_info(persons)')).values?.map((v: any) => v.name) || [];
@@ -295,6 +308,7 @@ export function mapPersonRow(row: any): Person {
     deathDate: row.death_date ?? undefined,
     birthPlace: row.birth_place ?? undefined,
     deathPlace: row.death_place ?? undefined,
+    address: row.address ?? undefined,
     isAlive: row.is_alive !== 0,
     bio: row.bio ?? undefined,
     photoPath: row.photo_path ?? undefined,
