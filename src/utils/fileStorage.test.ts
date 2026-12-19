@@ -12,14 +12,19 @@ describe('FileStorage Utility Tests', () => {
     const invalidFile = new File(['dummy content'], 'doc.pdf', { type: 'application/pdf' });
     const res = validateImageFile(invalidFile);
     expect(res.valid).toBe(false);
-    expect(res.error).toContain('Format file tidak didukung');
+    expect(res.error).toContain('bukan gambar');
   });
 
-  it('validateImageFile should reject oversized files (>10MB)', () => {
-    const largeContent = new Uint8Array(11 * 1024 * 1024);
+  it('validateImageFile menerima foto kamera HP yang besar (akan dikecilkan saat dipotong)', () => {
+    const big = new File([new Uint8Array(12 * 1024 * 1024)], 'IMG_1234.heic', { type: 'image/heic' });
+    expect(validateImageFile(big).valid).toBe(true);
+  });
+
+  it('validateImageFile should reject oversized files (>40MB)', () => {
+    const largeContent = new Uint8Array(41 * 1024 * 1024);
     const largeFile = new File([largeContent], 'huge.jpg', { type: 'image/jpeg' });
     const res = validateImageFile(largeFile);
     expect(res.valid).toBe(false);
-    expect(res.error).toContain('Ukuran file terlalu besar');
+    expect(res.error).toContain('terlalu besar');
   });
 });
